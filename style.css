@@ -1,0 +1,88 @@
+:root {
+  color-scheme: light;
+  --paper: #f2e9d7;
+  --ink: #292e26;
+  --sand: #e5c994;
+  --serif: "Noto Serif CJK SC", "Songti SC", STSong, SimSun, serif;
+  --sans: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #444942; font: 14px/1.5 var(--sans) }
+h1, h2, p, figure { margin: 0 }
+button { font: inherit; appearance: none; border: 0; background: none; color: inherit; cursor: pointer; touch-action: manipulation }
+button:focus-visible { outline: 2px solid #f8daa3; outline-offset: 2px }
+button:disabled { opacity: .34; cursor: default }
+[hidden] { display: none !important }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+#game { position: relative; isolation: isolate; height: 100dvh; overflow: hidden }
+#stage, #scene { position: absolute; inset: 0; width: 100%; height: 100% }
+#scene { display: block; touch-action: none }
+body[data-phase="build"] #scene.has-tip { cursor: none }
+.site-name, .utilities { position: absolute; z-index: 1 }
+.site-name { left: max(clamp(18px, 4vw, 68px), env(safe-area-inset-left)); top: max(clamp(18px, 4.5vh, 52px), env(safe-area-inset-top)); color: #ffefcc; pointer-events: none; text-shadow: 0 2px 6px #202722e3, 0 1px 1px #2e3830 }
+.site-name h1 { font: 500 clamp(23px, 2.7vw, 40px)/1.1 var(--serif); letter-spacing: .16em }
+#where { display: block; margin-top: 7px; font-size: 11px; letter-spacing: .26em }
+.utilities { top: max(17px, env(safe-area-inset-top)); right: max(clamp(12px, 3vw, 44px), env(safe-area-inset-right)); display: flex; gap: 6px; color: #fae9cb }
+.utilities button { min-height: 36px; padding: 6px 11px; background: #262b22b5; border: 1px solid #f0d7ab52; border-radius: 8px }
+.utilities button:hover { background: #272e24 }
+
+#controls { position: absolute; z-index: 2; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 18px); color: #f1e3c7; pointer-events: none }
+#instruction { font-size: 11px; letter-spacing: .09em; text-align: center; width: fit-content; margin: 0 auto 6px; padding: 2px 8px; background: #24271eaa; border-radius: 5px }
+#instruction:empty { display: none }
+#bench { display: flex; align-items: center; gap: 9px; padding: 6px; min-width: 0; border: 1px solid #c2a67a85; border-radius: 13px; background: linear-gradient(140deg,#37362af2,#252820f5); box-shadow: 0 7px 26px #2520158c, inset 0 1px #f5dab323; pointer-events: auto }
+#tools { display: flex; gap: 4px }
+.slot { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 43px; padding: 3px 9px; border: 1px solid transparent; border-radius: 7px }
+.slot strong { font-size: 12px; font-weight: 500; white-space: nowrap }
+.item-art { height: 31px; width: 32px; object-fit: contain; filter: drop-shadow(0 2px 2px #1d1e19a9) }
+.slot[aria-pressed="true"] { background: #74614455; border-color: #c8a576a6; color: #ffe6b6 }
+.slot:hover:not(:disabled) { background: #7c684b77 }
+.action, .film-controls button, .dialog-btn { min-height: 40px; padding: 6px 16px; border-radius: 7px; white-space: nowrap }
+.action { color: #2d2d22; background: #dbc096; font-weight: 650 }
+.action:hover { background: #f4d7a3 }
+.film-controls button { color: #ffedcb; border: 1px solid #bca37880 }
+.film-controls button:hover { background: #74614478 }
+button[data-icon] { display: grid; place-items: center; min-inline-size: 40px; padding-inline: 0 }
+button[data-icon]::before { content: ""; display: block; width: 17px; height: 17px; background: currentColor }
+button[data-icon="restart"]::before {
+  content: "↻"; width: auto; height: auto; background: none;
+  font: 500 25px/1 system-ui, sans-serif; transform: translateY(-1px)
+}
+button[data-icon="rewind"]::before, button[data-icon="replay"]::before { width: 20px; height: 20px }
+button[data-icon="rewind"]::before { clip-path: path("M1 10L9 4V16Z M11 10L19 4V16Z") }
+button[data-icon="replay"]::before {
+  clip-path: path(evenodd, "M3 3H17Q19 3 19 5V15Q19 17 17 17H3Q1 17 1 15V5Q1 3 3 3Z M3 5H17V15H3Z M8 6.5L13.5 10 8 13.5Z")
+}
+button[data-icon="play"]::before { clip-path: polygon(23% 8%, 90% 50%, 23% 92%) }
+button[data-icon="pause"]::before {
+  height: 14px; width: 10px;
+  background: linear-gradient(to right,currentColor 36%,transparent 36% 64%,currentColor 64%)
+}
+#notice { position: absolute; z-index: 2; bottom: 101px; left: 50%; transform: translateX(-50%); padding: 6px 12px; color: #fff1d7; background: #283027ed; border-radius: 6px; white-space: nowrap; pointer-events: none }
+#notice:empty { display: none }
+
+#readout { position: fixed; z-index: 4; width: min(218px, calc(100vw - 20px)); pointer-events: none; color: var(--ink); background: #f5eddaef; border: 1px solid #b5a98a; border-radius: 7px; box-shadow: 0 4px 17px #1e241d42; padding: 8px 10px; font-size: 12px; line-height: 1.42 }
+#readout header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px }
+#sample-title { font: 600 15px var(--serif) }
+#sample-content figure { margin: 6px 0 0 !important }
+#sample-content figure canvas { border: 0 !important }
+#sample-content figcaption { font-size: 10px !important }
+
+dialog { width: min(320px, calc(100vw - 32px)); padding: 0; border: 1px solid #ab9a78; border-radius: 12px; color: var(--ink); background: var(--paper); box-shadow: 0 12px 50px #1a211c66 }
+dialog::backdrop { background: #191e18aa }
+dialog > header { display: flex; justify-content: space-between; align-items: center; padding: 11px 15px; border-bottom: 1px solid #cabc9b }
+dialog h2 { font: 650 19px var(--serif) }
+#close-modal { font-size: 22px }
+#modal-body { padding: 12px 15px }
+.dialog-btn { margin: 9px 6px 0 0; border: 1px solid #84785355 }
+.dialog-btn:hover { background: #c4af8460 }
+
+@media (max-width: 560px) {
+  #controls { bottom: max(14px, env(safe-area-inset-bottom)) }
+  .slot { min-width: 46px; padding: 2px 7px; flex-direction: column; gap: 0 }
+  .slot strong { font-size: 11px }
+  .item-art { height: 27px; width: 32px }
+  .action { padding: 6px 11px }
+  #readout { width: min(160px,43vw); font-size: 11px }
+  #sample-content figure { max-width: 126px !important }
+}

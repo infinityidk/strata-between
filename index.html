@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#30291e"><meta name="description" content="挖坑，回填，封存。用考古工具探索岁月之后的土层，自行推断发生过什么。">
+<title>土层之间</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%23302e22'/%3E%3Cpath d='m6 23 12-7 10 4 14-10M6 29l12-7 10 4 14-10M6 35l12-7 10 4 14-10' fill='none' stroke='%23dfb56e' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head><body>
+<main id="game">
+<div id="stage">
+<canvas id="scene" aria-label="土层剖面"></canvas>
+<div id="notice" role="status"></div>
+</div>
+<div class="site-name"><h1>土层之间</h1><span id="where"></span></div>
+<nav class="utilities" aria-label="现场操作"><button id="undo">撤销</button><button id="reset" data-icon="restart" title="重开" aria-label="重开"></button></nav>
+<div id="controls"><p id="instruction"></p><div id="bench">
+<div id="tools" aria-label="工具栏" role="group"></div>
+<div class="film-controls" id="cinema" hidden><button id="play-pause"></button><span class="sr" id="film-description" aria-live="polite"></span></div>
+<button id="advance" class="action"></button></div></div>
+<section id="readout" role="tooltip" hidden><header><strong id="sample-title"></strong></header><div id="sample-content"></div></section>
+</main>
+<dialog id="modal" aria-labelledby="modal-title"><header><h2 id="modal-title"></h2><button id="close-modal" aria-label="关闭">×</button></header><div id="modal-body"></div></dialog>
+<noscript>请启用 JavaScript 以操作剖面。</noscript><script type="module" src="./app.js"></script></body></html>
