@@ -183,7 +183,7 @@ export function sampleView(container, world, sample, referenceScore = 0) {
   const cap=document.createElement('figcaption');
   const texts={
     section:'定向取样 · 结构示意',
-    phosphorus:'相对磷指数 · 无量纲',
+    phosphorus:'相对磷指数 · 同一层位最多 3 格 · 无量纲',
     profile:'剖面放大 · 金框为 7 × 3 格观察窗口'
   };
   cap.textContent=texts[sample.tool]||texts.profile;

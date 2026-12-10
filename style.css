@@ -39,19 +39,15 @@ button:disabled { opacity: .42; cursor: default }
 #scene { display: block; touch-action: none }
 body[data-phase="build"] #scene.has-tip { cursor: none }
 :is(#reference-marker, #comparison-marker) {
-  position: absolute; z-index: 1; display: grid; place-items: center;
-  width: 22px; height: 22px; transform: translate(-50%, calc(-100% - 6px));
-  border: 1px solid var(--gold); border-radius: 50%;
-  color: var(--gold); background: var(--panel); box-shadow: 0 2px 5px #1f1b15b0;
-  font: 650 12px/1 var(--sans); pointer-events: none;
+  position: absolute; z-index: 4;
+  width: 12px; height: 12px; transform: translate(-50%, -50%);
+  border: 2px solid #b79255; border-radius: 50%;
+  box-shadow: 0 0 0 1px #352918d9;
+  font-size: 0; pointer-events: none;
 }
-:is(#reference-marker, #comparison-marker)::after {
-  content: ""; position: absolute; width: 1px; height: 6px; top: 100%;
-  left: calc(50% + var(--point-offset, 0px)); background: var(--gold)
+#comparison-marker {
+  width: 8px; height: 8px; border: 0; background: var(--gold);
 }
-:is(#reference-marker, #comparison-marker).below { transform: translate(-50%, 6px) }
-:is(#reference-marker, #comparison-marker).below::after { top: auto; bottom: 100% }
-#comparison-marker { color: var(--ink); background: var(--gold) }
 .site-name, .utilities { position: absolute; z-index: 3 }
 .site-name {
   left: var(--edge-left); top: var(--edge-top); pointer-events: none;

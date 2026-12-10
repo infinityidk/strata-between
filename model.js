@@ -14,15 +14,18 @@ const soil = c => c != null && c.material < 4;
 const sites = {
   guangzhou: {
     name: '红黏土缓坡', names: ['腐殖表土', '棕黄黏土', '红褐黏土', '深层母质'],
-    p: [45, 30, 25, 21], relief: 2.7, erodibility: 0.62
+    p: [45, 30, 25, 21], relief: 2.7, erodibility: 0.62,
+    chemistry: { boneRate: .29, sorption: .73, capacity: 66, percolation: .27, lateral: .07 }
   },
   shimian: {
     name: '砂质河阶', names: ['腐殖表土', '棕褐砂土', '浅色砂层', '含砾母质'],
-    p: [39, 25, 18, 20], relief: 2, erodibility: 0.95
+    p: [39, 25, 18, 20], relief: 2, erodibility: 0.95,
+    chemistry: { boneRate: .11, sorption: .25, capacity: 18, percolation: .62, lateral: .20 }
   },
   terrace: {
     name: '粉砂坡脚', names: ['暗色表土', '黄褐粉砂', '浅黄粉土', '深层母质'],
-    p: [42, 32, 27, 25], relief: 3.4, erodibility: 0.8
+    p: [42, 32, 27, 25], relief: 3.4, erodibility: 0.8,
+    chemistry: { boneRate: .17, sorption: .34, capacity: 32, percolation: .50, lateral: .12 }
   }
 };
 
@@ -1182,9 +1185,12 @@ function grazing(world, rand, near) {
     const amount=dx===0?1:.52;
     // Fresh dung sits above this ground at sub-grid scale. Incorporation
     // changes the surface soil sample, not the height of a mineral cell.
-    world.cells[index(x, y)] = { ...c, p:c.p + 33*amount,
-      freshDung:(c.freshDung || 0)+amount, dungBatch:world.revision+1 };
-    deposits.push({x,y,amount});
+    const phosphorus = 33 * amount;
+    world.cells[index(x, y)] = {
+      ...c, p: c.p + .68 * phosphorus, pDung: (c.pDung ?? 0) + .32 * phosphorus,
+      freshDung: (c.freshDung || 0) + amount, dungBatch: world.revision + 1
+    };
+    deposits.push({x, y, amount, phosphorus});
   }
   return {
     type:'grazing', pasture, deposits, title:'牲畜在地表留下排泄物', period:'一段放牧期',
@@ -1332,9 +1338,149 @@ function collapse(world) {
   };
 }
 
+// All phosphorus stocks use the same relative amount per grid parcel. The
+// settings describe ordered teaching scenarios, with no concentration, pH or
+// elapsed-time calibration for the named landscapes. See the reference index
+// for the burial trials, soil sorption study and intact-column leaching data.
+const mineralPhosphorus = c => c.p + (c.pDung ?? 0) + (c.pDissolved ?? 0) + (c.pSorbed ?? 0);
+
+function burialContacts(world) {
+  const c = world.coffin;
+  const contacts = [];
+  const middle = (c.w - 1) / 2;
+  const shallowest = Math.min(...Array.from({length: c.w}, (_, i) => bottomBoard(c, i)));
+  for (let i = 1; i < c.w - 1; i++) {
+    const x = c.x + i, floor = bottomBoard(c, i);
+    const base = at(world, x, floor);
+    const weight = (1 - .7 * Math.abs(i - middle) / middle) * (1 + .16 * (floor - shallowest));
+    if (soil(at(world, x, floor + 1))) {
+      // Intact boards restrict exchange to seepage at joints. A genuine
+      // underfloor gap receives no soil phosphorus until contact is restored.
+      const contact = base?.material === 4
+        ? .23 + .13 * (base.weathered ?? 0) + (c.collapsed ? .14 : 0)
+        : .86;
+      contacts.push({ i: index(x, floor + 1), weight: weight * contact });
+    }
+    if (c.collapsed || c.brokenLid) {
+      for (let y = floor; y >= Math.max(floor - 2, c.y + (c.offsets?.[i] ?? 0) + 1); y--) {
+        if (!soil(at(world, x, y))) continue;
+        contacts.push({ i: index(x, y), weight: weight * .16 });
+        break;
+      }
+    }
+  }
+  return contacts;
+}
+
+function releaseBurialPhosphorus(world, time, wetness, collapses) {
+  const before = world.phosphorus.burial;
+  if (!before) return { burial: null, released: 0, boneDissolved: 0, softReleased: 0 };
+  const { boneRate } = sites[world.siteId].chemistry;
+  const age = before.age + time;
+  const softReleased = before.soft * (1 - Math.exp(-1.2 * time * (.45 + wetness)));
+  const organic = before.organic + softReleased;
+  const mineralized = organic * (1 - Math.exp(-1.05 * time * (.25 + wetness)));
+  // Wet recharge and acidity promote dissolution of bioapatite. Bone
+  // releases more slowly, including after most soft tissue has decomposed.
+  const boneDissolved = before.bone * (1 - Math.exp(-boneRate * time * wetness *
+    clamp(age - .55, 0, 1)));
+  const solution = before.solution + mineralized + boneDissolved;
+  const contacts = wetness || collapses ? burialContacts(world) : [];
+  const exchange = (.65 * wetness * time + (collapses ? .38 : 0)) / (world.coffin.w - 2);
+  const contactWeight = contacts.reduce((total, q) => total + q.weight, 0);
+  const released = solution * Math.min(1, exchange * contactWeight);
+  for (const q of contacts) {
+    const c = world.cells[q.i];
+    world.cells[q.i] = { ...c, pDissolved: (c.pDissolved ?? 0) + released * q.weight / contactWeight };
+  }
+  return {
+    burial: { age, soft: before.soft - softReleased, organic: organic - mineralized,
+      bone: before.bone - boneDissolved, solution: solution - released },
+    released, softReleased, boneDissolved
+  };
+}
+
+function transportPhosphorus(world, passes) {
+  const chemistry = sites[world.siteId].chemistry;
+  const flux = new Float64Array(W * H);
+  let leached = 0;
+  for (let step = 0; step < passes; step++) {
+    flux.fill(0);
+    for (let i = 0; i < world.cells.length; i++) {
+      const c = world.cells[i];
+      if (!soil(c) || !c.pDissolved) continue;
+      const x = i % W, y = Math.floor(i / W);
+      const texture = [1.18, 1, .79][grainClass(world, c)];
+      const sorbed = Math.min(c.pDissolved * chemistry.sorption * texture,
+        Math.max(0, chemistry.capacity * texture - (c.pSorbed ?? 0)));
+      const mobile = c.pDissolved - sorbed;
+      const movement = Math.min(1 / texture, .96 / (chemistry.percolation + chemistry.lateral));
+      const down = mobile * chemistry.percolation * movement;
+      const side = mobile * chemistry.lateral * movement / 2;
+      let rest = mobile;
+      if (y === H - 1) { leached += down; rest -= down; }
+      else if (soil(world.cells[i + W])) { flux[i + W] += down; rest -= down; }
+      for (const dir of [-1, 1]) {
+        if (x + dir < 0 || x + dir >= W || !soil(world.cells[i + dir])) continue;
+        flux[i + dir] += side;
+        rest -= side;
+      }
+      world.cells[i] = { ...c, pDissolved: rest, pSorbed: (c.pSorbed ?? 0) + sorbed };
+    }
+    // Incoming water cannot traverse more than one shared soil face per step.
+    for (let i = 0; i < flux.length; i++) {
+      if (!flux[i]) continue;
+      const c = world.cells[i];
+      world.cells[i] = { ...c, pDissolved: (c.pDissolved ?? 0) + flux[i] };
+    }
+  }
+  return leached;
+}
+
+function advancePhosphorus(world, event) {
+  const wetSeasons = event.type === 'rain' && event.climate;
+  const wetness = wetSeasons ? 1 : event.type === 'rain' || event.type === 'overbank' ? .65 : 0;
+  const collapses = event.type === 'collapse';
+  const time = wetSeasons ? 1.65 : wetness ? .65 : collapses ? .48 : .19;
+  const old = world.phosphorus;
+  const source = releaseBurialPhosphorus(world, time, wetness, collapses);
+  if (wetness) {
+    for (let i = 0; i < world.cells.length; i++) {
+      const c = world.cells[i];
+      if (!c?.pDung) continue;
+      const mineralized = c.pDung * (1 - Math.exp(-.8 * wetness * time));
+      world.cells[i] = { ...c, pDung: c.pDung - mineralized, pDissolved: (c.pDissolved ?? 0) + mineralized };
+    }
+  }
+  const dungInput = event.deposits?.reduce((sum, d) => sum + d.phosphorus, 0) ?? 0;
+  const sedimentInput = event.type === 'overbank' ? event.transfers.reduce(
+    (sum, t) => sum + at(world, t.tx, t.ty).p, 0) : 0;
+  const leached = wetness ? transportPhosphorus(world, wetSeasons ? 8 : 3) : 0;
+  world.phosphorus = {
+    ...old, burial: source.burial, dungInput: old.dungInput + dungInput,
+    sedimentInput: old.sedimentInput + sedimentInput, leached: old.leached + leached
+  };
+  if (collapses && source.released > .2) {
+    event.description += '板片和贴近它的沉积物重新接触，先前积在里面的含磷水分可沿这些接触处进入土中。';
+  } else if (wetness && source.released > .2) {
+    event.description += source.boneDissolved > source.softReleased ?
+      '潮湿条件下，残留的含磷矿物仍缓慢溶出。渗水经过邻近土体时，一部分磷被矿质颗粒截留。' :
+      '易分解的有机残留先释放含磷物质，随后随渗水进入近旁土体。一部分留在颗粒上，其余继续下渗。';
+  }
+  if (source.released > .2 || leached > .2) {
+    return { released: source.released, boneDissolved: source.boneDissolved, softReleased: source.softReleased, leached };
+  }
+  return null;
+}
+
 export function evolve(input, options = {}) {
   const active = snapshot(input);
   if (settleUnsupported(active).length) active.revision++;
+  active.phosphorus ??= {
+    initial: active.cells.reduce((sum, c) => sum + (soil(c) ? mineralPhosphorus(c) : 0), 0),
+    dungInput: 0, sedimentInput: 0, leached: 0,
+    burial: active.coffin ? { age: 0, soft: 300, bone: 850, organic: 0, solution: 0 } : null
+  };
   const eventSalt = options.eventSeed == null ? 0 : Math.imul(seedNumber(options.eventSeed) ^ 0x9e3779b9, 0x45d9f3b);
   const rand = generator(active.seed ^ eventSalt ^ Math.imul(active.revision + 1, 0x45d9f3b) ^
     (active.lastAction ? index(active.lastAction.x, active.lastAction.y) : 0));
@@ -1347,12 +1493,13 @@ export function evolve(input, options = {}) {
   function record(event) {
     if (!event) return;
     ageDung(active,event.type);
+    const phosphorus = advancePhosphorus(active, event);
     if (active.plants) active.plants=active.plants.flatMap(plant=>{
       const y=surface(active,plant.x), parcel=at(active,plant.x,y);
       return parcel?.origin===plant.origin && parcel.root ? [{...plant,y}] : [];
     });
     active.revision++;
-    frames.push({ ...event, world: snapshot(active) });
+    frames.push({ ...event, ...(phosphorus ? { phosphorus } : {}), world: snapshot(active) });
     near = event.focus;
   }
   const processes = { grazing, slump, rain, burrow, roots:rootGrowth, collapse, stabilize,
@@ -1505,8 +1652,22 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
     valid: tool !== 'phosphorus', title: '木质材料', value: tool === 'phosphorus' ? '无土样' : '木质结构', facets: ['wood'],
     text: c.fragment ? '木质板片已变形或断开，与邻近残片的夹角或高程发生变化。' : c.weathered ? '局部保留木质，板面可见风化纹理。可沿剖面比较被覆盖和暴露部分。' : '局部保留长条状木质材料，可沿剖面追踪它的形状。', detail: '土样测试需取木材旁边的沉积物。木质材料的用途需结合结构和空间关系。'
   };
+  if (tool === 'phosphorus') {
+    // A thin horizontal sampling window reduces mixing across layer contacts.
+    const sample = neighbourhood(world, x, y, 1, 0);
+    const score = Math.max(0, Math.round(sample.reduce(
+      (sum, v) => sum + mineralPhosphorus(v) - .5 * (v.pDung ?? 0), 0) / sample.length));
+    const residue = sample.some(v => v.freshDung >= .035 || v.dungResidue >= .05 || v.organic || v.woodFragments);
+    return {
+      valid: true, title: '土样磷指标', value: String(score), score, material: c.material,
+      facets: ['phosphorus'],
+      text: residue ? '样区可见有机残留。' : '读数来自取样点所在的一窄带土样。',
+      detail: residue ? '比对相近层位的背景土样。异常若贴着旧地表，可把放牧等外来有机输入纳入解释。' :
+        '先与坑外同材质、相近层位的土样比较，再沿接触面上下取样，查验局部升高或向下递减的范围。'
+    };
+  }
   const micro = tool === 'section';
-  const sample = neighbourhood(world,x,y,tool==='phosphorus'?1:micro?2:3,micro?2:1);
+  const sample = neighbourhood(world, x, y, micro ? 2 : 3, micro ? 2 : 1);
   const has = (key) => sample.some(v => v[key]);
   const facets = [];
   const { laminated, mixed, contacts } = sampleGeometry(world, x, y, micro ? 2 : 3, micro ? 2 : 1);
@@ -1517,14 +1678,6 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
   if (has('burrow')) facets.push('channel');
   const organic=sample.some(v=>v.organic || v.freshDung>=.035 || v.dungResidue>=.05);
   if (organic) facets.push('organic');
-  if (tool === 'phosphorus') {
-    const score = Math.max(0,Math.round(sample.reduce((sum,v)=>sum+v.p,0)/sample.length));
-    return {
-      valid: true, title: '土样磷指标', value: String(score), score, facets: ['phosphorus'],
-      text:'这个位置附近的相对磷读数。',
-      detail:'无量纲示意。对照同场相近层位时，考虑来土背景、颗粒迁移和有机输入。'
-    };
-  }
   if (!facets.length) facets.push('background');
   const name = world.materialNames[c.material];
   const evidence = [];

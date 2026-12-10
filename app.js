@@ -154,12 +154,28 @@ id('advance').onclick=()=>{
  sync();save()
 };
 function replayConclusion(){
- const events=new Set(result.frames.filter(f=>f.type!=='rain'||f.transfers?.length).map(f=>processNames[f.type]).filter(Boolean));
- const changes=events.size?'本局经历了'+[...events].join('、')+'。':'本局剖面未见可辨的后期扰动。';
- const evidence=world.coffin?'仍可比较墓葬填土与周边自然土的接触面、微结构和相对磷读数，追踪埋藏与后期演化。':
-  actions.length?'可比较扰动土与周边自然土的接触面、微结构和相对磷读数，追踪挖填与后期演化。':
-  '可比较各层的接触面、微结构和相对磷读数，辨认这一剖面的自然演化。';
- return changes+evidence;
+ const activity=new Set(result.frames.filter(f=>f.type!=='rain'||f.transfers?.length).map(f=>processNames[f.type]).filter(Boolean));
+ const dug=actions.some(a=>a.tool==='shovel');
+ let cut='本局未开挖。若坑壁截断原生层界，切口这个负向界面晚于被切地层。';
+ if(dug){
+  const initial=createWorld(seed,world.siteId);
+  const crosses=initial.cells.some((cell,i)=>{
+   const above=initial.cells[i-W];
+   return cell&&above&&cell.material!==above.material&&
+    (world.cells[i]?.origin!==i||world.cells[i-W]?.origin!==i-W);
+  });
+  cut=crosses?'本局开挖截断原生层界，坑壁这个负向界面晚于被切地层。':
+   '本局开挖留下负向界面。坑壁与原生层界的交接可用来判断它们的先后。';
+ }
+ const processes=[...activity].join('、');
+ const fabric=processes?'本局经历'+processes+'。搬运回填和根系、洞道或流水会改变土团与孔隙。':
+  '土团、孔隙和层理能反映回填与后期扰动的差异。';
+ const burial=result.frames.some(f=>f.phosphorus?.released>.2);
+ const dung=result.final.phosphorus.dungInput>0;
+ const inputs=[burial?'埋藏有机物分解后释放的磷随水迁移并局部固定':'',dung?'地表有机输入也可留下局部高值':''].filter(Boolean);
+ const chemistry=(inputs.length?inputs.join('，')+'。':'分解、矿物固定和地表输入都能改变相对磷读数。')+
+  '相对磷读数需对照附近同材质、相近层位的背景土。';
+ return cut+fabric+chemistry+'把界面、薄片和化学证据合起来，才能重建人类活动与自然改造的先后。';
 }
 function showFrame(){
  const frames=result.frames,f=frames[frame],last=frame===frames.length-1;
@@ -259,23 +275,15 @@ function readingAt({x,y}){
  return {...reading,x,y,tool};
 }
 function positionMarkers(){
- if(phase!=='survey'||!reference){referenceMarker.hidden=true;comparisonMarker.hidden=true;return}
+ const a=phase==='survey'?reference:null;
+ const b=a&&sampleLocked?sample:null;
+ renderer.setSurveySamples([a,b].filter(Boolean));
  const rect=canvas.getBoundingClientRect();
- const top=renderer.point({clientX:rect.left+rect.width/2,clientY:rect.top});
- if(!top){referenceMarker.hidden=true;comparisonMarker.hidden=true;return}
- // Use the renderer's current top edge and the uniform cell scale of the section.
- const scale=rect.width/W;
- const pair=sampleLocked?sample:null;
- const close=pair&&Math.abs(pair.x-reference.x)*scale<24&&Math.abs(pair.y-reference.y)*scale<29;
- for(const [marker,point,other] of [[referenceMarker,reference,pair],[comparisonMarker,pair,reference]]){
+ for(const [marker,point] of [[referenceMarker,a],[comparisonMarker,b]]){
   if(!point){marker.hidden=true;continue}
-  const x=(point.x+.5)*scale,y=(point.y+.5-top.y)*scale;
-  const anchorX=clamp(x,12,rect.width-12);
-  marker.hidden=y<0||y>=rect.height;
-  marker.style.left=anchorX+'px';marker.style.top=y+'px';
-  marker.style.setProperty('--point-offset',(x-anchorX)+'px');
-  const lowerOfPair=close&&(point.y>other.y||(point.y===other.y&&marker===comparisonMarker));
-  marker.classList.toggle('below',y<29||(lowerOfPair&&y+29<rect.height));
+  const {x,y}=renderer.project(point.x+.5,point.y+.5);
+  marker.hidden=x<0||x>=rect.width||y<0||y>=rect.height;
+  marker.style.left=x+'px';marker.style.top=y+'px';
  }
 }
 function facetList(keys){
@@ -308,6 +316,8 @@ function renderComparison(){
   const delta=other.score-reference.score;
   const text=Number.isFinite(delta)?'ΔP（B − A） '+(delta>0?'+':'')+delta:'ΔP（B − A） 暂无可比土样';
   box.append(make('p',text,'compare-summary compare-delta'));
+  if(Number.isFinite(delta)&&other.material!==reference.material)
+   box.append(make('p','两点基质有别。再取一处同材质、相近层位的土样作对照。','compare-summary'));
  }else if(reference.valid&&other.valid){
   const shared=reference.facets.every(key=>other.facets.includes(key))&&other.facets.every(key=>reference.facets.includes(key));
   const summary=shared?(reference.value===other.value?'两点所列特征相同。':'样本类别有别，所列特征相同。'):'两行标签分别列出该点独有的特征。';
@@ -405,7 +415,8 @@ function tick(now){
  particles=particles.filter(p=>now-p.started<600);
  if(gesture?.live.load.length){aim=aimStroke(gesture.draft,gesture.live,strokeImpulse(now));dirty=true}
  if(dirty||playing||particles.length||now-placedAt<650||now-lastPaint>(motionPreference.matches?500:90)){
-  renderer.draw(shown(),{time:now,tool,phase,hover,hoverProbe:phase==='build'&&hover?hoverProbe:null,aim:gesture?aim:null,stroke:gesture,particles,sample,coffinPreview:preview,placedAt,
+  renderer.draw(shown(),{time:now,tool,phase,hover,hoverProbe:phase==='build'&&hover?hoverProbe:null,aim:gesture?aim:null,stroke:gesture,particles,
+   sample:sampleLocked||samePoint(sample,reference)?null:sample,coffinPreview:preview,placedAt,
    previousWorld:phase==='replay'&&frame?result.frames[frame-1].world:null,frame:phase==='replay'?result.frames[frame]:null,progress:phase==='replay'?progress:1,playing});
   dirty=false;lastPaint=now
  }requestAnimationFrame(tick)

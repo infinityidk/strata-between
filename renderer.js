@@ -1244,11 +1244,23 @@ export function createRenderer(canvas) {
   let seed,sky,tex,lastWorld,revision,lastGround,preCoffin,placementRevision;
   let datum=26*G, dissolve;
   const cache=new WeakMap();
-  let lastWidth=-1,lastHeight=-1;
+  let lastWidth=-1,lastHeight=-1, surveySamples=[];
+  function setSurveySamples(samples) {
+    surveySamples = samples;
+  }
   function viewport(width,height) {
     const scale=width/WIDTH;
     const span=width/scale, depth=height/scale, left=(WIDTH-span)/2;
-    const top=datum-depth*.486;
+    let top=datum-depth*.486;
+    if (surveySamples.length) {
+      const rows = surveySamples.map(sample => (sample.y + .5) * G);
+      const inset = Math.min(7, height / 4) / scale;
+      const minimum = Math.max(...rows) + inset - depth;
+      const maximum = Math.min(...rows) - inset;
+      // Keep already locked cells in the visible section after a resize,
+      // including when the survey readout moves below the scene.
+      if (minimum <= maximum) top = Math.max(minimum, Math.min(top, maximum));
+    }
     return {scale,left,right:left+span,top,bottom:top+depth,span};
   }
   function currentView() {
@@ -1352,5 +1364,9 @@ export function createRenderer(canvas) {
     if(dx<0 || dx>=r.width || dy<0 || dy>=r.height || mx<0 || mx>=WIDTH || my>=HEIGHT)return null;
     return {x:mx/G,y:my/G};
   }
-  return {draw,point};
+  function project(x, y) {
+    const view = currentView();
+    return { x: (x * G - view.left) * view.scale, y: (y * G - view.top) * view.scale };
+  }
+  return {draw, point, project, setSurveySamples};
 }
