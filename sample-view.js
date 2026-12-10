@@ -135,7 +135,8 @@ function thinSection(ctx, world, sample, theme, x, y) {
 
 function phosphorus(ctx, sample, theme, referenceScore) {
   const score = sample.score;
-  const maximum = Math.max(100,Math.ceil(Math.max(score,referenceScore)/25)*25);
+  const reference = Number.isFinite(referenceScore)&&referenceScore>0?referenceScore:0;
+  const maximum = Math.max(100,Math.ceil(Math.max(score,reference)/25)*25);
   word(ctx,theme,'磷相对指数',16,28,14);
   word(ctx,theme,String(score),16,69,38,theme.gold);
   const labelX = 26 + ctx.measureText(String(score)).width;
@@ -152,6 +153,14 @@ function phosphorus(ctx, sample, theme, referenceScore) {
   }
   ctx.textAlign='left';
   ctx.beginPath();ctx.moveTo(px-4.5,trackY-8);ctx.lineTo(px+4.5,trackY-8);ctx.lineTo(px,trackY-.5);ctx.closePath();ctx.fillStyle=theme.gold;ctx.fill();
+  if(reference){
+    const x=left+(right-left)*reference/maximum;
+    line(ctx,x,trackY-9,x,trackY+8,theme.ground,3);
+    line(ctx,x,trackY-9,x,trackY+8,theme.text);
+    ctx.textAlign='center';
+    word(ctx,theme,'A',x,trackY-12,11);
+    ctx.textAlign='left';
+  }
 }
 
 let palette;

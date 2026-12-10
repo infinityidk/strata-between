@@ -6,6 +6,9 @@ const id=name=>document.getElementById(name);
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const canvas=id('scene'), renderer=createRenderer(canvas), dialog=id('modal');
+const referenceMarker=id('reference-marker'), comparisonMarker=make('span','B');
+comparisonMarker.id='comparison-marker';comparisonMarker.hidden=true;
+comparisonMarker.setAttribute('aria-hidden','true');referenceMarker.after(comparisonMarker);
 const storageKey='strata.fieldbook.v1';
 const guideKey='strata.themeGuide.seen';
 const shovelHint='按住拖铲 · 停稳松手回填 · 甩动松手抛土';
@@ -28,7 +31,7 @@ const assets={
 let world,seed,eventSeed=null,actions=[],phase='build',tool='shovel',result=null;
 let gesture=null,hover=null,hoverProbe=null,aim=null,preview=null,particles=[],placedAt=-10000;
 let frame=0,playing=false,progress=0,frameStart=0,lastPaint=0,dirty=true;
-let sample=null,reference=null,surveyPress=null,noticeTimer,livePointer=null;
+let sample=null,reference=null,sampleLocked=false,surveyPress=null,noticeTimer,livePointer=null;
 let showGuide=true;
 try{showGuide=!localStorage.getItem(guideKey)}catch{}
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
@@ -58,7 +61,7 @@ function dismissGuide(){
 }
 function newWorld(s=freshSeed(),site){
  seed=s;world=createWorld(seed,site);phase='build';tool='shovel';eventSeed=null;actions=[];result=null;frame=0;playing=false;progress=0;hover=null;preview=null;particles=[];placedAt=-10000;gesture=null;
- sample=null;reference=null;
+ sample=null;reference=null;sampleLocked=false;
 }
 function restore(){
  try{
@@ -135,7 +138,7 @@ function sync(){
   }
  }else showFrame();
  if(phase==='survey')renderSurvey();
- positionReference();
+ positionMarkers();
  dirty=true
 }
 id('advance').onclick=()=>{
@@ -255,20 +258,25 @@ function readingAt({x,y}){
  if(!reading.valid&&y<final.initialSurface[x]&&y<surface(final,x))return null;
  return {...reading,x,y,tool};
 }
-function positionReference(){
- const marker=id('reference-marker');
- if(phase!=='survey'||!reference){marker.hidden=true;return}
+function positionMarkers(){
+ if(phase!=='survey'||!reference){referenceMarker.hidden=true;comparisonMarker.hidden=true;return}
  const rect=canvas.getBoundingClientRect();
  const top=renderer.point({clientX:rect.left+rect.width/2,clientY:rect.top});
- if(!top){marker.hidden=true;return}
+ if(!top){referenceMarker.hidden=true;comparisonMarker.hidden=true;return}
  // Use the renderer's current top edge and the uniform cell scale of the section.
  const scale=rect.width/W;
- const x=(reference.x+.5)*scale,y=(reference.y+.5-top.y)*scale;
- const anchorX=clamp(x,12,rect.width-12);
- marker.hidden=y<0||y>=rect.height;
- marker.style.left=anchorX+'px';marker.style.top=y+'px';
- marker.style.setProperty('--point-offset',(x-anchorX)+'px');
- marker.classList.toggle('below',y<29);
+ const pair=sampleLocked?sample:null;
+ const close=pair&&Math.abs(pair.x-reference.x)*scale<24&&Math.abs(pair.y-reference.y)*scale<29;
+ for(const [marker,point,other] of [[referenceMarker,reference,pair],[comparisonMarker,pair,reference]]){
+  if(!point){marker.hidden=true;continue}
+  const x=(point.x+.5)*scale,y=(point.y+.5-top.y)*scale;
+  const anchorX=clamp(x,12,rect.width-12);
+  marker.hidden=y<0||y>=rect.height;
+  marker.style.left=anchorX+'px';marker.style.top=y+'px';
+  marker.style.setProperty('--point-offset',(x-anchorX)+'px');
+  const lowerOfPair=close&&(point.y>other.y||(point.y===other.y&&marker===comparisonMarker));
+  marker.classList.toggle('below',y<29||(lowerOfPair&&y+29<rect.height));
+ }
 }
 function facetList(keys){
  const list=make('ul',null,'facet-list');
@@ -279,7 +287,7 @@ function comparisonRow(point,reading,other){
  const row=make('div',null,'compare-row');
  const value=make('div',null,'compare-reading');
  const different=reading&&other&&reading.value!==other.value;
- value.append(make('span',reading?.value??'选取另一处土样',different?'compare-value':undefined));
+ value.append(make('span',reading?.value??'点击另一点锁定 B',different?'compare-value':undefined));
  if(reading&&tool!=='phosphorus'){
   const exclusive=reading.facets.filter(key=>!other?.facets.includes(key));
   if(exclusive.length)value.append(facetList(exclusive));
@@ -329,15 +337,23 @@ function renderSurvey(){
  }
 }
 function sampleAt(p){
- if(!p)return null;
- if(samePoint(p,sample)&&sample.tool===tool)return sample;
+ if(!p||sampleLocked||samePoint(p,sample))return;
  const current=readingAt(p);
- if(!current)return null;
+ if(!current)return;
  sample=current;renderSurvey();dirty=true;
- return current;
+}
+function lockSample(p){
+ if(!p||samePoint(p,reference))return;
+ const current=samePoint(p,sample)?sample:readingAt(p);
+ if(!current?.valid)return;
+ sample=current;
+ if(reference)sampleLocked=true;
+ else reference=current;
+ positionMarkers();renderSurvey();dirty=true;
 }
 id('clear-reference').onclick=()=>{
- reference=null;positionReference();renderSurvey();
+ reference=null;sample=null;sampleLocked=false;
+ positionMarkers();renderSurvey();dirty=true;
 };
 canvas.onpointerdown=e=>{
  if(livePointer!=null||e.button!==0||phase==='replay')return;
@@ -367,10 +383,8 @@ canvas.onpointerup=e=>{
  if(gesture){const [x,y]=gesture.path.at(-1);releaseDrag(p||{x,y})}
  else if(p&&phase==='build'&&tool==='coffin')setCoffin(p);
  else if(phase==='survey'){
-  const current=sampleAt(p);
-  if(current?.valid&&!reference&&surveyPress&&Math.hypot(e.clientX-surveyPress.x,e.clientY-surveyPress.y)<=8){
-   reference=current;positionReference();renderSurvey();
-  }
+  if(surveyPress&&Math.hypot(e.clientX-surveyPress.x,e.clientY-surveyPress.y)<=8)lockSample(p);
+  else sampleAt(p);
   surveyPress=null;
  }
  if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
@@ -396,4 +410,4 @@ function tick(now){
   dirty=false;lastPaint=now
  }requestAnimationFrame(tick)
 }
-if(!restore())newWorld();save();sync();new ResizeObserver(()=>{dirty=true;positionReference()}).observe(canvas);requestAnimationFrame(tick);
+if(!restore())newWorld();save();sync();new ResizeObserver(()=>{dirty=true;positionMarkers()}).observe(canvas);requestAnimationFrame(tick);
