@@ -156,7 +156,7 @@ id('advance').onclick=()=>{
 function replayConclusion(){
  const activity=new Set(result.frames.filter(f=>f.type!=='rain'||f.transfers?.length).map(f=>processNames[f.type]).filter(Boolean));
  const dug=actions.some(a=>a.tool==='shovel'||a.tool==='trowel');
- let cut='本局未开挖，原生水平层界保持连续。';
+ let cut=activity.size>0?'未发生人为开挖，但自然营力已局部改造原生层界。':'未发生人为开挖，原生水平层界基本保持连续。';
  if(dug){
   const initial=createWorld(seed,world.siteId);
   const crosses=initial.cells.some((cell,i)=>{

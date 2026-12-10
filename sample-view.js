@@ -4,6 +4,7 @@ import {materialColors} from './renderer.js';
 const width = 320, height = 132;
 export const facetLabels = {
   wood: '木质纹理', root: '根形孔道', channel: '动物洞道', organic: '有机细屑',
+  clod: '块状组构', crumb: '团粒孔隙', settled: '微层排列',
   lamina: '薄层沉积', mix: '异色土团', contact: '接触面', background: '基质均一', phosphorus: '相对磷'
 };
 

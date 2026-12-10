@@ -1668,6 +1668,9 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
   const micro = tool === 'section';
   const sample = neighbourhood(world, x, y, micro ? 2 : 3, micro ? 2 : 1);
   const has = (key) => sample.some(v => v[key]);
+  const hasClod = micro && sample.some(v => v.fabric === 'clod');
+  const hasCrumb = micro && sample.some(v => v.fabric === 'crumb');
+  const hasSettled = micro && sample.some(v => v.fabric === 'settled');
   const facets = [];
   const { laminated, mixed, contacts } = sampleGeometry(world, x, y, micro ? 2 : 3, micro ? 2 : 1);
   if (contacts) facets.push('contact');
@@ -1677,6 +1680,9 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
   if (has('burrow')) facets.push('channel');
   const organic=sample.some(v=>v.organic || v.freshDung>=.035 || v.dungResidue>=.05);
   if (organic) facets.push('organic');
+  if (hasClod) facets.push('clod');
+  if (hasCrumb) facets.push('crumb');
+  if (hasSettled && !laminated) facets.push('settled');
   if (!facets.length) facets.push('background');
   const name = world.materialNames[c.material];
   const evidence = [];
@@ -1687,6 +1693,9 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
   if (laminated) evidence.push(micro ? '细颗粒连续成带，与下方土体粒度有别。' : '这里可追踪到一条较细的沉积带。');
   if (mixed) evidence.push('可见不同颜色的土团并置。');
   else if (contacts) evidence.push('样区跨过一道可辨的接触界面。');
+  if (hasClod) evidence.push('基质呈多边形土团拼合，团间可见细缝。');
+  if (hasCrumb && !has('burrow')) evidence.push('局部呈松散团粒状，团间孔隙较发育。');
+  if (hasSettled && !laminated) evidence.push('细粒呈近水平微层排列。');
   if (!evidence.length) evidence.push(micro ? '样块内基质较均一，未见明显通道或异色碎团。' : '观察窗口内色泽较均一，暂未见清楚的层界。');
   return {
     valid: true, title: micro ? '定向薄片观察' : '剖面观察', value: name, facets,
