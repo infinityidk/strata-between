@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#30291e"><meta name="description" content="挖坑，回填，封存。用考古工具探索岁月之后的土层，自行推断发生过什么。">
+<meta name="theme-color" content="#24271f"><meta name="description" content="在土层剖面上挖坑、回填，再用考古工具比较墓葬填土与周围自然土。">
 <title>土层之间</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%23302e22'/%3E%3Cpath d='m6 23 12-7 10 4 14-10M6 29l12-7 10 4 14-10M6 35l12-7 10 4 14-10' fill='none' stroke='%23dfb56e' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
@@ -10,15 +10,40 @@
 <main id="game">
 <div id="stage">
 <canvas id="scene" aria-label="土层剖面"></canvas>
+<span id="reference-marker" aria-hidden="true" hidden>A</span>
 <div id="notice" role="status"></div>
 </div>
-<div class="site-name"><h1>土层之间</h1><span id="where"></span></div>
-<nav class="utilities" aria-label="现场操作"><button id="undo">撤销</button><button id="reset" data-icon="restart" title="重开" aria-label="重开"></button></nav>
-<div id="controls"><p id="instruction"></p><div id="bench">
-<div id="tools" aria-label="工具栏" role="group"></div>
-<div class="film-controls" id="cinema" hidden><button id="play-pause"></button><span class="sr" id="film-description" aria-live="polite"></span></div>
-<button id="advance" class="action"></button></div></div>
-<section id="readout" role="tooltip" hidden><header><strong id="sample-title"></strong></header><div id="sample-content"></div></section>
+<header class="site-name">
+  <h1>土层之间</h1><span id="where"></span>
+  <ol class="phases" aria-label="现场阶段">
+    <li data-phase="build" aria-current="step"><span>1</span> 埋藏</li>
+    <li data-phase="survey"><span>2</span> 调查</li>
+    <li data-phase="replay"><span>3</span> 回溯</li>
+  </ol>
+</header>
+<nav class="utilities field-panel" aria-label="现场操作"><button id="undo" hidden>撤销</button><button id="reset" data-icon="restart" title="重开" aria-label="重开"></button></nav>
+<section id="readout" class="field-panel" aria-labelledby="readout-title" hidden>
+  <header class="readout-header"><h2 id="readout-title">土样分析</h2><span id="reference-hint">点击剖面锁定 A</span><button id="clear-reference" type="button" hidden>清除参照</button></header>
+  <div class="readout-scroll" tabindex="0" aria-label="观察与对照">
+    <div id="sample-comparison" hidden></div>
+    <div id="sample-content"></div>
+  </div>
+</section>
+<div id="controls">
+  <div class="build-notes"><p id="theme-guide" class="field-panel" hidden>可挖坑、置棺和回填。演化后，用考古工具比较墓葬填土与周围自然土。</p><p id="instruction"></p></div>
+  <section id="film-caption" class="field-panel" aria-labelledby="film-title" hidden>
+    <div class="film-meta"><span id="film-period"></span><span id="film-count"></span></div>
+    <div class="film-copy" aria-live="polite"><h2 id="film-title"></h2><p id="film-description"></p><p id="film-conclusion" hidden></p></div>
+  </section>
+  <div id="bench" class="field-panel">
+    <div id="tools" aria-label="工具栏" role="group"></div>
+    <div class="film-controls" id="cinema" role="group" aria-label="回溯控制" hidden>
+      <button id="prev-frame" type="button">上一幕</button><button id="play-pause" type="button"></button><button id="next-frame" type="button">下一幕</button>
+      <progress id="film-progress" aria-label="回溯幕数进度"></progress>
+    </div>
+    <button id="advance" type="button" class="action"></button>
+  </div>
+</div>
 </main>
-<dialog id="modal" aria-labelledby="modal-title"><header><h2 id="modal-title"></h2><button id="close-modal" aria-label="关闭">×</button></header><div id="modal-body"></div></dialog>
+<dialog id="modal" class="field-panel" aria-labelledby="modal-title"><header><h2 id="modal-title"></h2><button id="close-modal" type="button" aria-label="关闭">×</button></header><div id="modal-body"></div></dialog>
 <noscript>请启用 JavaScript 以操作剖面。</noscript><script type="module" src="./app.js"></script></body></html>

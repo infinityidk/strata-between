@@ -1,13 +1,17 @@
 import {W,H,createWorld,surface,dig,snapshot,beginStroke,advanceStroke,finishStroke,applyStroke,aimStroke,probeBlade,locateCoffin,placeCoffin,evolve,inspect} from './model.js';
 import {createRenderer} from './renderer.js';
-import {sampleView} from './sample-view.js';
+import {facetLabels,sampleView} from './sample-view.js';
 
 const id=name=>document.getElementById(name);
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const canvas=id('scene'), renderer=createRenderer(canvas), dialog=id('modal');
 const storageKey='strata.fieldbook.v1';
+const guideKey='strata.themeGuide.seen';
 const shovelHint='按住拖铲 · 停稳松手回填 · 甩动松手抛土';
+const phaseSteps=document.querySelectorAll('.phases li');
+const processNames={rain:'径流冲刷',overbank:'河水漫溢',wind:'风力搬运',grazing:'放牧',roots:'根系生长',
+ burrow:'动物掘穴',slump:'坑壁滑落',stabilize:'坡面调整',collapse:'棺板塌陷',weathering:'木材风化'};
 const buildTools=[
  ['shovel','土铲'],
  ['coffin','木棺']
@@ -24,7 +28,9 @@ const assets={
 let world,seed,eventSeed=null,actions=[],phase='build',tool='shovel',result=null;
 let gesture=null,hover=null,hoverProbe=null,aim=null,preview=null,particles=[],placedAt=-10000;
 let frame=0,playing=false,progress=0,frameStart=0,lastPaint=0,dirty=true;
-let sample=null,noticeTimer,livePointer=null,lastCursor=null;
+let sample=null,reference=null,surveyPress=null,noticeTimer,livePointer=null;
+let showGuide=true;
+try{showGuide=!localStorage.getItem(guideKey)}catch{}
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
 const freshSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
 const catalog=()=>phase==='build'?buildTools:surveyTools;
@@ -44,10 +50,15 @@ function apply(w,a){
 function save(){
  try{localStorage.setItem(storageKey,JSON.stringify({v:3,seed,initialSite:world.siteId,phase,eventSeed,actions,frame}))}catch{}
 }
-function hideSample(){id('readout').hidden=true;sample=null;dirty=true}
+function dismissGuide(){
+ if(!showGuide)return;
+ showGuide=false;
+ id('theme-guide').hidden=true;
+ try{localStorage.setItem(guideKey,'1')}catch{}
+}
 function newWorld(s=freshSeed(),site){
- seed=s;world=createWorld(seed,site);phase='build';tool='shovel';eventSeed=null;actions=[];result=null;frame=0;playing=false;progress=0;hover=null;preview=null;particles=[];placedAt=-10000;gesture=null;lastCursor=null;
- hideSample()
+ seed=s;world=createWorld(seed,site);phase='build';tool='shovel';eventSeed=null;actions=[];result=null;frame=0;playing=false;progress=0;hover=null;preview=null;particles=[];placedAt=-10000;gesture=null;
+ sample=null;reference=null;
 }
 function restore(){
  try{
@@ -56,7 +67,7 @@ function restore(){
   newWorld(state.seed,state.initialSite);actions=state.actions;for(const a of actions)apply(world,a);
   if(state.v>=2 && ['replay','survey'].includes(state.phase) && Number.isInteger(state.eventSeed)){
    eventSeed=state.eventSeed;result=evolve(world,{eventSeed,boundary:'river'});phase=state.phase;tool='profile';
-   frame=clamp(state.frame||0,0,result.frames.length-1);progress=1;
+   frame=clamp(Number.isInteger(state.frame)?state.frame:0,0,result.frames.length-1);progress=1;
 
   }return true
  }catch{return false}
@@ -64,12 +75,12 @@ function restore(){
 function notice(text){id('notice').textContent=text;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>id('notice').textContent='',2300)}
 function stopGesture(){
  const pointer=livePointer;
- livePointer=null;gesture=null;aim=null;
+ livePointer=null;gesture=null;aim=null;surveyPress=null;
  if(pointer!=null&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
  dirty=true
 }
 function openDialog(title,render){
- stopGesture();hideSample();if(playing)pause();id('modal-title').textContent=title;id('modal-body').replaceChildren();render(id('modal-body'));if(!dialog.open)dialog.showModal()
+ stopGesture();if(playing)pause();id('modal-title').textContent=title;id('modal-body').replaceChildren();render(id('modal-body'));if(!dialog.open)dialog.showModal()
 }
 id('close-modal').onclick=()=>dialog.close();
 dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()});
@@ -82,7 +93,14 @@ id('reset').onclick=()=>{if(!actions.length&&phase==='build'){restart();return}
  openDialog('重开现场',body=>body.append(make('p','换一片随机土层，重新开始。'),dialogButton('重开',()=>{dialog.close();restart()}),dialogButton('继续本局',()=>dialog.close())))
 };
 id('undo').onclick=()=>{if(phase!=='build'||!actions.length)return;stopGesture();actions.pop();const w=createWorld(seed,world.siteId);actions.forEach(a=>apply(w,a));world=w;hover=null;particles=[];preview=null;sync();save()};
-function select(t){stopGesture();tool=t;preview=null;hover=null;hideSample();sync()}
+function select(t){
+ stopGesture();tool=t;preview=null;hover=null;
+ if(phase==='survey'){
+  if(sample)sample=readingAt(sample);
+  if(reference)reference=readingAt(reference);
+ }
+ sync()
+}
 function setControl(button,label,icon){
  button.setAttribute('aria-label',label);
  button.title=label;
@@ -92,16 +110,22 @@ function setControl(button,label,icon){
 }
 function sync(){
  document.body.dataset.phase=phase;
+ for(const step of phaseSteps){
+  if(step.dataset.phase===phase)step.setAttribute('aria-current','step');
+  else step.removeAttribute('aria-current');
+ }
  id('where').textContent=world.inundable?'低位河阶':world.siteName;
  id('undo').hidden=phase!=='build'||!actions.length;
- id('reset').hidden=phase==='replay';
  const replay=phase==='replay';
  const advance=id('advance');
  if(phase==='build')setControl(advance,'确定');
  else if(phase==='survey')setControl(advance,'回溯','rewind');
- else setControl(advance,'重开','restart');
+ else setControl(advance,'返回调查');
  id('cinema').hidden=!replay;
+ id('film-caption').hidden=!replay;
  id('tools').hidden=replay;
+ id('readout').hidden=phase!=='survey';
+ id('theme-guide').hidden=phase!=='build'||!showGuide||!!actions.length;
  id('instruction').textContent=phase==='build'&&tool==='shovel'?shovelHint:phase==='build'?'在坑中安放':'';
  const belt=id('tools');belt.replaceChildren();
  if(!replay){
@@ -110,30 +134,63 @@ function sync(){
    const img=make('img');img.className='item-art';img.alt='';img.src=assets[key];b.append(img,make('strong',label));b.onclick=()=>select(key);belt.append(b)
   }
  }else showFrame();
+ if(phase==='survey')renderSurvey();
+ positionReference();
  dirty=true
 }
 id('advance').onclick=()=>{
- stopGesture();preview=null;particles=[];hover=null;lastCursor=null;hideSample();
+ stopGesture();preview=null;particles=[];hover=null;
  if(phase==='build'){
+  dismissGuide();
   eventSeed=freshSeed();result=evolve(world,{eventSeed,boundary:'river'});phase='survey';tool='profile'
  }else if(phase==='survey'){
   phase='replay';frame=0;progress=0;playing=true;frameStart=performance.now()
- }else{restart();return}
+ }else{
+  playing=false;phase='survey';
+ }
  sync();save()
 };
+function replayConclusion(){
+ const events=new Set(result.frames.filter(f=>f.type!=='rain'||f.transfers?.length).map(f=>processNames[f.type]).filter(Boolean));
+ const changes=events.size?'本局经历了'+[...events].join('、')+'。':'本局剖面未见可辨的后期扰动。';
+ const evidence=world.coffin?'仍可比较墓葬填土与周边自然土的接触面、微结构和相对磷读数，追踪埋藏与后期演化。':
+  actions.length?'可比较扰动土与周边自然土的接触面、微结构和相对磷读数，追踪挖填与后期演化。':
+  '可比较各层的接触面、微结构和相对磷读数，辨认这一剖面的自然演化。';
+ return changes+evidence;
+}
 function showFrame(){
- const f=result.frames[frame];id('film-description').textContent=f.title+'。'+f.description;
+ const frames=result.frames,f=frames[frame],last=frame===frames.length-1;
+ const count=id('film-count'),counter=(frame+1)+' / '+frames.length;
+ if(count.textContent!==counter)id('film-description').parentElement.scrollTop=0;
+ count.textContent=counter;
+ id('film-period').textContent=f.period;
+ id('film-title').textContent=f.title;
+ id('film-description').textContent=f.description;
+ const conclusion=id('film-conclusion');
+ conclusion.hidden=f.type!=='survey';
+ conclusion.textContent=f.type==='survey'?replayConclusion():'';
+ const indicator=id('film-progress');
+ indicator.max=frames.length;indicator.value=frame+1;
+ id('prev-frame').disabled=frame===0;
+ id('next-frame').disabled=last;
  const button=id('play-pause');
  if(playing)setControl(button,'暂停','pause');
- else if(frame===result.frames.length-1)setControl(button,'重播','replay');
+ else if(last)setControl(button,'重播','replay');
  else setControl(button,'继续播放','play');
  dirty=true
 }
 function pause(){progress=clamp((performance.now()-frameStart)/duration(),0,1);playing=false;showFrame()}
+function stepFrame(offset){
+ frame=clamp(frame+offset,0,result.frames.length-1);
+ progress=1;playing=false;showFrame();save();
+}
+id('prev-frame').onclick=()=>stepFrame(-1);
+id('next-frame').onclick=()=>stepFrame(1);
 id('play-pause').onclick=()=>{
  if(playing){pause();return}
  if(frame===result.frames.length-1){frame=0;progress=0}
- if(progress===1)progress=0;frameStart=performance.now()-progress*duration();playing=true;showFrame()
+ else if(progress===1){frame++;progress=0}
+ frameStart=performance.now()-progress*duration();playing=true;showFrame();save()
 };
 function grid(e){
  const p=renderer.point(e);
@@ -185,54 +242,122 @@ function releaseDrag(p){
  particles.push(...moved.particles.map(v=>({...v,launchX:moved.launch.x,launchY:moved.launch.y,pour:moved.pour,started:time})));
  particles.push(...moved.settled.map(v=>({...v,falling:true,started:time})));
  actions.push({tool:'shovel',path:g.path,impulse,strokeVersion:3});
- id('undo').hidden=false;save();hoverAt(p)
+ dismissGuide();id('undo').hidden=false;save();hoverAt(p)
 }
 function setCoffin(p){
  if(!placeCoffin(world,p.x,p.y,true)){notice('需要更平稳的坑底');return}
- actions.push({tool:'coffin',x:p.x,y:p.y,closeFit:true});placedAt=performance.now();preview=null;tool='shovel';sync();save()
+ actions.push({tool:'coffin',x:p.x,y:p.y,closeFit:true});dismissGuide();placedAt=performance.now();preview=null;tool='shovel';sync();save()
 }
-function positionReading(cursor){
- const box=id('readout'),stage=(cursor.target||canvas).getBoundingClientRect(),pad=5,gap=15;
- const left=Math.max(0,stage.left)+pad,right=Math.min(innerWidth,stage.right)-pad;
- const top=Math.max(0,stage.top)+pad;
- const bottom=Math.min(innerHeight,stage.bottom,id('controls').getBoundingClientRect().top)-pad;
- box.classList.toggle('short-reading',bottom-top<205);
- const {width,height}=box.getBoundingClientRect();
- const place=(x,y)=>({x:clamp(x,left,Math.max(left,right-width)),y:clamp(y,top,Math.max(top,bottom-height))});
- const choices=[place(cursor.x+gap,cursor.y-12),place(cursor.x-gap-width,cursor.y-12),
-  place(cursor.x-width/2,cursor.y-gap-height),place(cursor.x-width/2,cursor.y+gap)];
- const clear=choices.find(({x,y})=>cursor.x+6<x || cursor.x-6>x+width || cursor.y+6<y || cursor.y-6>y+height);
- const {x,y}=clear||choices[0];
- box.style.left=x+'px';box.style.top=y+'px'
+function samePoint(a,b){return !!a&&!!b&&a.x===b.x&&a.y===b.y}
+function readingAt({x,y}){
+ const final=result.final;
+ const reading=inspect(final,x,y,tool);
+ if(!reading.valid&&y<final.initialSurface[x]&&y<surface(final,x))return null;
+ return {...reading,x,y,tool};
 }
-function sampleAt(p,cursor){
- if(!p){hideSample();return}
- lastCursor=cursor;
- if(!sample||sample.x!==p.x||sample.y!==p.y||sample.tool!==tool){
-  const reading=inspect(result.final,p.x,p.y,tool);
-  if(!reading.valid && p.y<result.final.initialSurface[p.x] && p.y<surface(result.final,p.x)){hideSample();return}
-  sample={...reading,...p,tool};
-  const body=id('sample-content');body.replaceChildren();id('readout').hidden=false;
-  id('sample-title').textContent=reading.title;
-  body.append(make('p',reading.valid&&tool!=='phosphorus'?reading.value+' · '+reading.text:reading.text));
-  if(reading.valid)sampleView(body,result.final,sample);
-  dirty=true
+function positionReference(){
+ const marker=id('reference-marker');
+ if(phase!=='survey'||!reference){marker.hidden=true;return}
+ const rect=canvas.getBoundingClientRect();
+ const top=renderer.point({clientX:rect.left+rect.width/2,clientY:rect.top});
+ if(!top){marker.hidden=true;return}
+ // Use the renderer's current top edge and the uniform cell scale of the section.
+ const scale=rect.width/W;
+ const x=(reference.x+.5)*scale,y=(reference.y+.5-top.y)*scale;
+ const anchorX=clamp(x,12,rect.width-12);
+ marker.hidden=y<0||y>=rect.height;
+ marker.style.left=anchorX+'px';marker.style.top=y+'px';
+ marker.style.setProperty('--point-offset',(x-anchorX)+'px');
+ marker.classList.toggle('below',y<29);
+}
+function facetList(keys){
+ const list=make('ul',null,'facet-list');
+ for(const key of keys)if(facetLabels[key])list.append(make('li',facetLabels[key],'facet'));
+ return list;
+}
+function comparisonRow(point,reading,other){
+ const row=make('div',null,'compare-row');
+ const value=make('div',null,'compare-reading');
+ const different=reading&&other&&reading.value!==other.value;
+ value.append(make('span',reading?.value??'选取另一处土样',different?'compare-value':undefined));
+ if(reading&&tool!=='phosphorus'){
+  const exclusive=reading.facets.filter(key=>!other?.facets.includes(key));
+  if(exclusive.length)value.append(facetList(exclusive));
  }
- positionReading(cursor)
+ row.append(make('span',point,'compare-point'),value);
+ return row;
 }
+function renderComparison(){
+ const box=id('sample-comparison');
+ box.hidden=!reference;box.replaceChildren();
+ if(!reference)return;
+ const other=samePoint(sample,reference)?null:sample;
+ const rows=make('div',null,'compare-rows');
+ rows.append(comparisonRow('A',reference,other),comparisonRow('B',other,reference));
+ box.append(rows);
+ if(!other)return;
+ if(tool==='phosphorus'){
+  const delta=other.score-reference.score;
+  const text=Number.isFinite(delta)?'ΔP（B − A） '+(delta>0?'+':'')+delta:'ΔP（B − A） 暂无可比土样';
+  box.append(make('p',text,'compare-summary compare-delta'));
+ }else if(reference.valid&&other.valid){
+  const shared=reference.facets.every(key=>other.facets.includes(key))&&other.facets.every(key=>reference.facets.includes(key));
+  const summary=shared?(reference.value===other.value?'两点所列特征相同。':'样本类别有别，所列特征相同。'):'两行标签分别列出该点独有的特征。';
+  box.append(make('p',summary,'compare-summary'));
+ }
+}
+function renderSurvey(){
+ id('clear-reference').hidden=!reference;
+ id('reference-hint').hidden=!!reference;
+ renderComparison();
+ const body=id('sample-content');body.parentElement.scrollTop=0;body.replaceChildren();
+ if(!sample){
+  body.append(make('p','移动指针或轻触剖面，查看该处的土样。','sample-placeholder'));
+  return;
+ }
+ const title=make('h3',sample.title);title.id='sample-title';
+ const heading=make('div',null,'sample-heading');
+ heading.append(title,make('p',sample.value,'sample-value'));
+ body.append(heading);
+ if(sample.facets.length)body.append(facetList(sample.facets));
+ body.append(make('p',sample.text));
+ if(sample.valid)sampleView(body,result.final,sample,reference?.score);
+ if(sample.detail){
+  const detail=make('p',null,'sample-detail');
+  detail.append(make('strong','田野提示'),document.createTextNode(sample.detail));
+  body.append(detail);
+ }
+}
+function sampleAt(p){
+ if(!p)return null;
+ if(samePoint(p,sample)&&sample.tool===tool)return sample;
+ const current=readingAt(p);
+ if(!current)return null;
+ sample=current;renderSurvey();dirty=true;
+ return current;
+}
+id('clear-reference').onclick=()=>{
+ reference=null;positionReference();renderSurvey();
+};
 canvas.onpointerdown=e=>{
  if(livePointer!=null||e.button!==0||phase==='replay')return;
  const p=grid(e);
  if(!p)return;
  livePointer=e.pointerId;canvas.setPointerCapture(e.pointerId);hoverAt(p);
  if(phase==='build'&&tool==='shovel')startDrag(p);
- if(phase==='survey')sampleAt(p,{x:e.clientX,y:e.clientY,target:canvas})
+ if(phase==='survey'){
+  surveyPress={x:e.clientX,y:e.clientY};
+  sampleAt(p);
+ }
 };
 canvas.onpointermove=e=>{
  if(phase==='replay'||(livePointer!=null&&livePointer!==e.pointerId))return;
  const p=grid(e);
  hoverAt(p);
- if(phase==='survey')sampleAt(p,{x:e.clientX,y:e.clientY,target:canvas});
+ if(phase==='survey'){
+  if(surveyPress&&Math.hypot(e.clientX-surveyPress.x,e.clientY-surveyPress.y)>8)surveyPress=null;
+  sampleAt(p);
+ }
  if(p&&gesture)advanceDrag(p)
 };
 canvas.onpointerup=e=>{
@@ -241,13 +366,20 @@ canvas.onpointerup=e=>{
  livePointer=null;
  if(gesture){const [x,y]=gesture.path.at(-1);releaseDrag(p||{x,y})}
  else if(p&&phase==='build'&&tool==='coffin')setCoffin(p);
+ else if(phase==='survey'){
+  const current=sampleAt(p);
+  if(current?.valid&&!reference&&surveyPress&&Math.hypot(e.clientX-surveyPress.x,e.clientY-surveyPress.y)<=8){
+   reference=current;positionReference();renderSurvey();
+  }
+  surveyPress=null;
+ }
  if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
  if(e.pointerType==='touch')hoverAt(null)
 };
-canvas.onpointercancel=()=>{stopGesture();hoverAt(null);hideSample()};
+canvas.onpointercancel=()=>{stopGesture();hoverAt(null)};
 canvas.onlostpointercapture=()=>{if(livePointer!=null)stopGesture()};
-canvas.onpointerleave=e=>{if(!gesture)hoverAt(null);if(phase==='survey'&&e.pointerType!=='touch')hideSample()};
-window.addEventListener('blur',()=>{stopGesture();hoverAt(null);hideSample()});
+canvas.onpointerleave=()=>{if(!gesture)hoverAt(null)};
+window.addEventListener('blur',()=>{stopGesture();hoverAt(null)});
 function tick(now){
  if(phase==='replay'&&playing){
   progress=clamp((now-frameStart)/duration(),0,1);
@@ -264,4 +396,4 @@ function tick(now){
   dirty=false;lastPaint=now
  }requestAnimationFrame(tick)
 }
-if(!restore())newWorld();save();sync();new ResizeObserver(()=>{dirty=true;if(sample&&lastCursor)positionReading(lastCursor)}).observe(canvas);requestAnimationFrame(tick);
+if(!restore())newWorld();save();sync();new ResizeObserver(()=>{dirty=true;positionReference()}).observe(canvas);requestAnimationFrame(tick);

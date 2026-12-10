@@ -1,7 +1,10 @@
 import {W, H, grainClass, isLaminaCell} from './model.js';
 
 const width = 320, height = 148;
-const ink = '#343b30', light = '#f3efde', accent = '#f8d277';
+export const facetLabels = {
+  wood: '木质纹理', root: '根形孔道', channel: '动物洞道', organic: '有机细屑',
+  lamina: '薄层沉积', mix: '异色土团', contact: '接触面', background: '基质均一', phosphorus: '相对磷'
+};
 const colors = {
   guangzhou: ['#554531', '#a36c49', '#c89860', '#906448'],
   shimian: ['#554a35', '#a57050', '#bca37e', '#908974'],
@@ -32,16 +35,17 @@ function ellipse(ctx, x, y, rx, ry, rotation, color) {
   ctx.fill();
 }
 
-function word(ctx, text, x, y, size = 12, color = ink) {
-  ctx.font = size + 'px system-ui, sans-serif';
+function word(ctx, theme, text, x, y, size = 12, color = theme.text) {
+  ctx.font = size + 'px ' + theme.font;
   ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 
-function orientation(ctx, x, y, color) {
+function orientation(ctx, theme, x, y) {
+  const color = theme.text;
   line(ctx, x, y + 5, x, y - 6, color, 1.6);
   line(ctx, x, y - 6, x - 3, y - 2, color, 1.6);
   line(ctx, x, y - 6, x + 3, y - 2, color, 1.6);
-  word(ctx, '上', x + 6, y + 4, 11, color);
+  word(ctx, theme, '上', x + 6, y + 4, 11);
 }
 
 // The matrix hue and texture follow site and material. Channels, organic
@@ -103,72 +107,74 @@ function drawField(ctx, world, x, y, cols, rows, left, top, side, micro) {
   ctx.restore();
 }
 
-function profile(ctx, world, sample, x, y) {
+function profile(ctx, world, theme, x, y) {
   // The middle 7 × 3 cells are the exact observation window in inspect().
   const side=16, cols=19, rows=8, left=8, top=10;
   drawField(ctx,world,x,y,cols,rows,left,top,side,false);
   const bx=left+6*side, by=top+3*side;
-  ctx.strokeStyle='#483e29';ctx.lineWidth=3;ctx.strokeRect(bx,by,7*side,3*side);
-  ctx.strokeStyle=accent;ctx.lineWidth=1.4;ctx.strokeRect(bx,by,7*side,3*side);
-  ctx.fillStyle='rgba(44,48,37,.83)';ctx.fillRect(12,15,40,20);
-  orientation(ctx,21,25,light);
+  ctx.strokeStyle=theme.ground;ctx.lineWidth=3;ctx.strokeRect(bx,by,7*side,3*side);
+  ctx.strokeStyle=theme.gold;ctx.lineWidth=1.4;ctx.strokeRect(bx,by,7*side,3*side);
+  ctx.fillStyle=theme.panel;ctx.fillRect(12,15,40,20);
+  orientation(ctx,theme,21,25);
   const cx=left+9.5*side, cy=top+4.5*side;
-  line(ctx,cx-3,cy,cx+3,cy,accent);line(ctx,cx,cy-3,cx,cy+3,accent);
+  line(ctx,cx-3,cy,cx+3,cy,theme.gold);line(ctx,cx,cy-3,cx,cy+3,theme.gold);
 }
 
-function thinSection(ctx, world, sample, x, y) {
+function thinSection(ctx, world, sample, theme, x, y) {
   const side = 25, left = 10, top = 11;
   drawField(ctx,world,x,y,5,5,left,top,side,true);
-  ctx.strokeStyle='#716f5b';ctx.lineWidth=1;ctx.strokeRect(left-.5,top-.5,side*5+1,side*5+1);
-  orientation(ctx,153,23,ink);
-  word(ctx,'定向薄片',153,53,18);
-  const items=[
-    ['wood','木质纹理'],['root','根形通道'],['channel','洞道与碎团'],
-    ['organic','暗色有机细屑'],['lamina','薄带状沉积'],
-    ['mix','异色土团'],['contact','接触面'],['background','基质较均一']
-  ].filter(([f])=>sample.facets?.includes(f));
-  items.slice(0,2).forEach(([,label],i)=>{
-    line(ctx,153,95+19*i,162,95+19*i,'#9d7852',2);
-    word(ctx,label,168,99+19*i,12);
+  ctx.strokeStyle=theme.line;ctx.lineWidth=1;ctx.strokeRect(left-.5,top-.5,side*5+1,side*5+1);
+  orientation(ctx,theme,153,23);
+  word(ctx,theme,'定向薄片',153,53,18);
+  const items=Object.keys(facetLabels).filter(key=>sample.facets.includes(key));
+  items.slice(0,2).forEach((key,i)=>{
+    line(ctx,153,93+19*i,162,93+19*i,theme.gold,2);
+    word(ctx,theme,facetLabels[key],168,97+19*i,13,theme.muted);
   });
 }
 
-function phosphorus(ctx, sample) {
-  const score = Number(sample.score ?? sample.value);
-  if (!Number.isFinite(score)) {word(ctx,'无土样',20,77,20);return;}
-  const maximum = Math.max(100,Math.ceil(score/25)*25);
-  word(ctx,'磷相对指数',16,28,14);
-  word(ctx,String(score),16,69,38);
-  word(ctx,'无量纲',77,67,13,'#5e6050');
+function phosphorus(ctx, sample, theme, referenceScore) {
+  const score = sample.score;
+  const maximum = Math.max(100,Math.ceil(Math.max(score,referenceScore)/25)*25);
+  word(ctx,theme,'磷相对指数',16,28,14);
+  word(ctx,theme,String(score),16,69,38,theme.gold);
+  const labelX = 26 + ctx.measureText(String(score)).width;
+  word(ctx,theme,'无量纲',labelX,67,13,theme.muted);
   const left=18,right=302,trackY=95;
-  ctx.fillStyle='#d5d4bd';ctx.fillRect(left,trackY,right-left,5);
-  const px=left+(right-left)*Math.max(0,Math.min(1,score/maximum));
-  ctx.fillStyle='#627454';ctx.fillRect(left,trackY,px-left,5);
+  ctx.fillStyle=theme.line;ctx.fillRect(left,trackY,right-left,5);
+  const px=left+(right-left)*score/maximum;
+  ctx.fillStyle=theme.gold;ctx.fillRect(left,trackY,px-left,5);
   for (let i=0;i<=4;i++) {
     const x=left+(right-left)*i/4;
-    line(ctx,x,trackY+6,x,trackY+11,'#676e5b',1);
+    line(ctx,x,trackY+6,x,trackY+11,theme.muted);
     ctx.textAlign=i===0?'left':i===4?'right':'center';
-    word(ctx,String(Math.round(maximum*i/4)),x,trackY+26,11,'#59644f');
+    word(ctx,theme,String(Math.round(maximum*i/4)),x,trackY+26,12,theme.muted);
   }
   ctx.textAlign='left';
-  ctx.beginPath();ctx.moveTo(px-4.5,trackY-8);ctx.lineTo(px+4.5,trackY-8);ctx.lineTo(px,trackY-.5);ctx.closePath();ctx.fillStyle='#3e4e3c';ctx.fill();
+  ctx.beginPath();ctx.moveTo(px-4.5,trackY-8);ctx.lineTo(px+4.5,trackY-8);ctx.lineTo(px,trackY-.5);ctx.closePath();ctx.fillStyle=theme.gold;ctx.fill();
+}
+
+let palette;
+function readPalette() {
+  const style = getComputedStyle(document.documentElement);
+  const token = name => style.getPropertyValue('--'+name).trim();
+  return { text:token('text'), muted:token('muted'), gold:token('gold'), ground:token('sample-ground'),
+    panel:token('panel'), line:token('line'), font:token('sans') };
 }
 
 /** Appends a read-only figure to the existing inspection area. */
-export function sampleView(container, world, sample) {
+export function sampleView(container, world, sample, referenceScore = 0) {
   if (!world || !sample) return;
   const x=Math.floor(sample.x),y=Math.floor(sample.y);
   const figure=document.createElement('figure');
-  figure.style.cssText='margin:.65rem 0 .85rem;max-width:32rem;';
+  figure.className='sample-figure';
   const canvas=document.createElement('canvas');
   const scale=2;
   canvas.width=width*scale;canvas.height=height*scale;
-  canvas.style.cssText='display:block;width:100%;height:auto;aspect-ratio:320/148;border:1px solid #c9c6b3;border-radius:5px;';
   const cap=document.createElement('figcaption');
-  cap.style.cssText='margin-top:.28rem;font-size:.82rem;line-height:1.5;color:inherit;';
   const texts={
-    section:'结构示意 · 保持样块的上下方向',
-    phosphorus:'局部土样的相对磷指数',
+    section:'定向取样 · 结构示意',
+    phosphorus:'相对磷指数 · 无量纲',
     profile:'剖面放大 · 金框为 7 × 3 格观察窗口'
   };
   cap.textContent=texts[sample.tool]||texts.profile;
@@ -177,9 +183,10 @@ export function sampleView(container, world, sample) {
   figure.append(canvas,cap);container.append(figure);
   const ctx=canvas.getContext('2d');
   if(!ctx) return figure;
-  ctx.scale(scale,scale);ctx.fillStyle=light;ctx.fillRect(0,0,width,height);
-  if(sample.tool==='phosphorus') phosphorus(ctx,sample);
-  else if(sample.tool==='section') thinSection(ctx,world,sample,x,y);
-  else profile(ctx,world,sample,x,y);
+  const theme = palette ||= readPalette();
+  ctx.scale(scale,scale);ctx.fillStyle=theme.ground;ctx.fillRect(0,0,width,height);
+  if(sample.tool==='phosphorus') phosphorus(ctx,sample,theme,referenceScore);
+  else if(sample.tool==='section') thinSection(ctx,world,sample,theme,x,y);
+  else profile(ctx,world,theme,x,y);
   return figure;
 }
