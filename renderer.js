@@ -260,6 +260,38 @@ function bentPlank(ctx,from,to,rows) {
   }
 }
 
+function paintBurial(ctx, box, burial, ghost = false) {
+  const softRatio = burial ? clamp(burial.soft / 300, 0, 1) : 1;
+  const boneRatio = burial ? clamp(burial.bone / 850, 0, 1) : 1;
+  const placement = new DOMMatrix([(box.w - 4)*G/100, 0, 0, G/10, 2*G, (box.h - 1.48)*G]);
+  const shape = data => {
+    const outline = new Path2D();
+    outline.addPath(new Path2D(data), placement);
+    return outline;
+  };
+  ctx.save();
+  if (ghost || softRatio > .04) {
+    ctx.fillStyle = ghost ? 'rgba(245, 237, 206, 0.30)' : 'rgba(196, 178, 146, '+(.36*softRatio)+')';
+    ctx.fill(shape('M1 -2.6 C-1 -4.6 .3 -8.2 4.3 -9.3 C8 -10.4 12.9 -9.3 14 -6.3 '+
+      'C16 -5.5 18 -5.7 20 -6.9 C25 -8.8 32 -8.5 38 -6.3 C44 -4.6 49 -4.9 55 -4.9 '+
+      'C66 -4.3 72 -3.4 81 -2.5 L90 -1.5 C93 -.9 94 -1.9 95 -3.3 C96 -4.2 97.7 -3.7 98.5 -2.4 '+
+      'L100 .6 Q99.7 2.8 95 2.9 L66 2.8 C59 2.7 55 3.6 50 3.1 C38 2 29 2.4 20 2.2 '+
+      'C16.9 2.1 14 1.1 11.8 1.3 C7.4 2.7 2.5 1.2 1 -2.6 Z'));
+  }
+  if (!ghost && boneRatio > .05) {
+    ctx.strokeStyle = 'rgba(232, 217, 186, '+(.78*Math.max(.18,boneRatio))+')';
+    ctx.lineWidth = .95; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.stroke(shape('M10 -.7 C4.8 .6 1.4 -1.8 2.4 -5.4 C3.1 -8.5 8.5 -9.5 11.5 -7.1 '+
+      'Q13.9 -5.1 12 -3.2 L13.7 -2.1 L11.1 -.8 M13.8 -1.9 Q23 -4.8 34 -3.7 '+
+      'T49 -2.1 M48 -3.4 Q54 -4.5 58 -1.4 Q54.8 1.5 49 -.1'));
+    if (boneRatio < .65) ctx.setLineDash([1.4+boneRatio*2.2, .8+(.65-boneRatio)*1.5]);
+    ctx.stroke(shape('M23 -4 Q26 -5.2 28 -.2 M27 -4.2 Q30 -5.6 32 -.3 '+
+      'M31 -4.1 Q34 -5.1 36 -.9 M35 -3.7 Q38 -4.5 39.5 -1.4 '+
+      'M56 -1.5 L71 -.9 L89 .1 M55 -.1 L71 .8 L90 1.5 M89 .1 L95 -1'));
+  }
+  ctx.restore();
+}
+
 function paintCoffin(ctx,world) {
   const b=world.coffin;
   if(!b)return;
@@ -307,6 +339,14 @@ function paintCoffin(ctx,world) {
   shade.addColorStop(0,'rgba(47,40,29,.35)');shade.addColorStop(.32,'rgba(86,69,47,0)');
   shade.addColorStop(.75,'rgba(142,123,94,.12)');shade.addColorStop(1,'rgba(41,37,27,.36)');
   ctx.fillStyle=shade;ctx.fillRect(0,0,b.w*G,height*G);
+  ctx.restore();
+  ctx.save();ctx.beginPath();
+  for(let j=1;j<height-1;j++) {
+    runs(j,(i,k)=>i>0&&i<b.w-1&&k<floors[i]&&!world.cells[local(i,k)],
+      (from,to)=>ctx.rect(from*G,j*G,(to-from)*G,G));
+  }
+  ctx.clip();
+  paintBurial(ctx,b,world.phosphorus?.burial);
   ctx.restore();
   // Short side boards run across the grain of the lid and floor. Each newly
   // broken lid segment is drawn only at its measured current row.
@@ -435,8 +475,8 @@ function makeGround(world, tex, seed) {
         const idx=Math.min(tex.values.length-1, (py*WIDTH+((px+shift)%WIDTH)));
         grain=tex.values[idx]-3;
         if(lamina[y*W+x]) {
-          tone=mixColor(tone,[165,143,109],.38);
-          grain=grain*.62+Math.sin(px/58+py*.36)*1.3;
+          tone=mixColor(tone,[165,143,109],.09);
+          grain=grain*.68+Math.sin(py*1.15+Math.sin(px/24))*3.0;
         } else if(cell.deposit==='overbank') {
           tone=mixColor(tone,grainClass(world,cell)===2?[172,139,100]:[156,137,104],.38);
         }
@@ -1170,8 +1210,11 @@ function coffinShape(ctx,box,yShift,ghost,opacity=1) {
     ctx.fillRect(.5,.6,w-1,h-1.2);ctx.strokeRect(.5,.6,w-1,h-1.2);
     ctx.globalAlpha*=.60;
     ctx.strokeRect(G,G,w-2*G,h-2*G);
+    ctx.globalAlpha=opacity;
+    paintBurial(ctx,box,null,true);
   } else {
     ctx.fillStyle='#574530';ctx.fillRect(0,0,w,h);
+    paintBurial(ctx,box,null);
     ctx.strokeStyle='#563e2c';ctx.fillStyle='#a97d4c';
     for(const [bx,by,bw,bh] of [[0,0,w,G],[0,h-G,w,G],[0,G,G,h-2*G],[w-G,G,G,h-2*G]]) {
       ctx.fillRect(bx,by,bw,bh);ctx.strokeRect(bx,by,bw,bh);

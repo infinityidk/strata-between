@@ -1,14 +1,10 @@
 import {W, H, grainClass, isLaminaCell} from './model.js';
+import {materialColors} from './renderer.js';
 
-const width = 320, height = 148;
+const width = 320, height = 132;
 export const facetLabels = {
   wood: '木质纹理', root: '根形孔道', channel: '动物洞道', organic: '有机细屑',
   lamina: '薄层沉积', mix: '异色土团', contact: '接触面', background: '基质均一', phosphorus: '相对磷'
-};
-const colors = {
-  guangzhou: ['#554531', '#a36c49', '#c89860', '#906448'],
-  shimian: ['#554a35', '#a57050', '#bca37e', '#908974'],
-  terrace: ['#584c38', '#a47750', '#c7a16f', '#957757']
 };
 
 function cellAt(world, x, y) {
@@ -48,13 +44,70 @@ function orientation(ctx, theme, x, y) {
   word(ctx, theme, '上', x + 6, y + 4, 11);
 }
 
+function trace(ctx, points) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+}
+
+function paintFabric(ctx, fabric, base, left, top, side, rand) {
+  ctx.save(); ctx.translate(left, top);
+  if (fabric==='clod') {
+    const turn=Math.floor(rand()*4)*Math.PI/2;
+    ctx.translate(side/2,side/2);ctx.rotate(turn);ctx.translate(-side/2,-side/2);
+    const rows=[0,.28,.64,1];
+    const center=.34+rand()*.25;
+    const seam=rows.map(y=>[side*(center+(rand()-.5)*.26+(y-.5)*.22),side*y]);
+    const seams=[seam], clods=[[[0,0],...seam,[0,side]]];
+    if (rand()<.58) {
+      const split=1+Math.floor(rand()*2),pivot=seam[split];
+      const branch=[pivot,[side*.78,pivot[1]+side*(rand()-.5)*.23],[side,side*(.33+rand()*.34)]];
+      seams.push(branch);
+      clods.push([...seam.slice(0,split),...branch,[side,0]],
+        [...branch,[side,side],...seam.slice(split+1).reverse()]);
+    } else clods.push([...seam,[side,side],[side,0]]);
+    for (const [i,clod] of clods.entries()) {
+      trace(ctx,clod);ctx.closePath();
+      ctx.fillStyle=i%2?'rgba(20, 18, 14, 0.13)':'rgba(248, 228, 184, 0.10)';ctx.fill();
+    }
+    for (const seam of seams) {
+      trace(ctx,seam.map(([x,y])=>[x+1,y]));ctx.strokeStyle='rgba(248, 228, 184, 0.22)';ctx.lineWidth=.8;ctx.stroke();
+      trace(ctx,seam);ctx.strokeStyle='rgba(20, 18, 14, 0.62)';ctx.lineWidth=.9;ctx.stroke();
+    }
+  } else if (fabric==='crumb') {
+    ctx.fillStyle='rgba(22, 20, 16, 0.55)';ctx.fillRect(0,0,side,side);
+    const positions=[[.22,.18],[.64,.17],[.43,.46],[.83,.48],[.18,.76],[.57,.81],[.87,.83]];
+    for (const [u,v] of positions.slice(0,5+Math.floor(rand()*3))) {
+      const x=side*(u+(rand()-.5)*.08),y=side*(v+(rand()-.5)*.09),r=side*(.12+rand()*.049);
+      ellipse(ctx,x,y,r,r*(.72+rand()*.24),rand()*2,base);
+      ellipse(ctx,x-r*.18,y-r*.23,r*.68,r*.48,-.34,'rgba(248, 228, 184, 0.19)');
+      ellipse(ctx,x+r*.3,y+r*.1,r*.14,r*.18,.1,'rgba(20, 18, 14, 0.45)');
+    }
+  } else {
+    const bands=3+Math.floor(rand()*2), phase=rand()*Math.PI*2;
+    for (let i=0;i<bands;i++) {
+      const h=side*(.16+.69*i/(bands-1));
+      const at=x=>h+Math.sin(x/side*5.1+phase+i*.23)*side*.035;
+      for (const [dy,color,stroke] of [[0,'rgba(25, 21, 15, 0.34)',1.25],[-.75,'rgba(244, 219, 171, 0.27)',.65]]) {
+        trace(ctx,Array.from({length:9},(_,j)=>{const x=j*side/8;return [x,at(x)+dy]}));
+        ctx.strokeStyle=color;ctx.lineWidth=stroke;ctx.stroke();
+      }
+      for (let j=0;j<8;j++) {
+        const x=rand()*side;
+        ellipse(ctx,x,at(x)+(rand()-.5)*1.8,.68,.36,0,'rgba(250, 231, 181, 0.40)');
+      }
+    }
+  }
+  ctx.restore();
+}
+
 // The matrix hue and texture follow site and material. Channels, organic
 // fragments and laminae appear only where the sampled cells carry those features.
-function paintCell(ctx, world, cell, gx, gy, left, top, side, micro) {
+function paintCell(ctx, world, cell, gx, gy, left, top, side, micro, palette) {
   const thin=isLaminaCell(world,gx,gy);
-  const base=cell?.source==='river'?(grainClass(world,cell)===2?'#a3815a':'#b0956d'):
-    (colors[world.siteId] || colors.terrace)[cell?.material];
-  ctx.fillStyle = cell ? (base || '#72543a') : '#d3d4bf';
+  const base=cell?.source==='river'&&!thin?(grainClass(world,cell)===2?'#a3815a':'#b0956d'):
+    (palette[cell?.material]||'#72543a');
+  ctx.fillStyle = cell ? base : '#d3d4bf';
   ctx.fillRect(left, top, side + .2, side + .2);
   if (!cell) return;
   const rand = generator((cell.origin ?? 0) ^ world.seed ^ Math.imul(1319, gx + gy * W));
@@ -66,13 +119,15 @@ function paintCell(ctx, world, cell, gx, gy, left, top, side, micro) {
     }
   } else {
     const grain=grainClass(world,cell);
-    const count=(micro ? 27 : 15)+[20,9,0][grain];
+    const fabric=micro?cell.fabric:null;
+    const count=fabric==='crumb'?0:(micro ? 27 : 15)+[20,9,0][grain];
     for (let i = 0; i < count; i++) {
       const r=[.52,1.10,1.95][grain]*(.47+rand()*(thin?.45:1));
       const fill=rand()>.45?'rgba(250,231,181,.45)':'rgba(47,36,26,.33)';
       const y=top+rand()*side;
       ellipse(ctx,left+rand()*side,y,r*(thin?1.46:1.22),r,thin?(rand()-.5)*.36:rand()*3,fill);
     }
+    if (fabric==='clod'||fabric==='crumb'||fabric==='settled') paintFabric(ctx,fabric,base,left,top,side,rand);
     const organic=cell.organic || (cell.dungResidue || 0)+(cell.freshDung || 0)*.32;
     if (organic>.04) for (let i = 0; i < Math.min(12,5+organic*8); i++) {
       const r = side * (.035 + rand()*.06);
@@ -84,9 +139,10 @@ function paintCell(ctx, world, cell, gx, gy, left, top, side, micro) {
 
 function drawField(ctx, world, x, y, cols, rows, left, top, side, micro) {
   const x0 = x - Math.floor(cols/2), y0 = y - Math.floor(rows/2);
+  const palette=materialColors(world);
   for (let j=0;j<rows;j++) for (let i=0;i<cols;i++) {
     const gx = x0+i, gy = y0+j;
-    paintCell(ctx, world, cellAt(world,gx,gy), gx, gy, left+i*side, top+j*side, side, micro);
+    paintCell(ctx, world, cellAt(world,gx,gy), gx, gy, left+i*side, top+j*side, side, micro, palette);
   }
   ctx.save();ctx.beginPath();ctx.rect(left,top,cols*side,rows*side);ctx.clip();
   for (let j=0;j<rows;j++) for (let i=0;i<cols;i++) {
@@ -109,27 +165,27 @@ function drawField(ctx, world, x, y, cols, rows, left, top, side, micro) {
 
 function profile(ctx, world, theme, x, y) {
   // The middle 7 × 3 cells are the exact observation window in inspect().
-  const side=16, cols=19, rows=8, left=8, top=10;
+  const side=16, cols=19, rows=7, left=8, top=10;
   drawField(ctx,world,x,y,cols,rows,left,top,side,false);
-  const bx=left+6*side, by=top+3*side;
+  const bx=left+6*side, by=top+2*side;
   ctx.strokeStyle=theme.ground;ctx.lineWidth=3;ctx.strokeRect(bx,by,7*side,3*side);
   ctx.strokeStyle=theme.gold;ctx.lineWidth=1.4;ctx.strokeRect(bx,by,7*side,3*side);
   ctx.fillStyle=theme.panel;ctx.fillRect(12,15,40,20);
   orientation(ctx,theme,21,25);
-  const cx=left+9.5*side, cy=top+4.5*side;
+  const cx=left+9.5*side, cy=top+3.5*side;
   line(ctx,cx-3,cy,cx+3,cy,theme.gold);line(ctx,cx,cy-3,cx,cy+3,theme.gold);
 }
 
 function thinSection(ctx, world, sample, theme, x, y) {
-  const side = 25, left = 10, top = 11;
+  const side = 23, left = 10, top = 8.5;
   drawField(ctx,world,x,y,5,5,left,top,side,true);
   ctx.strokeStyle=theme.line;ctx.lineWidth=1;ctx.strokeRect(left-.5,top-.5,side*5+1,side*5+1);
-  orientation(ctx,theme,153,23);
-  word(ctx,theme,'定向薄片',153,53,18);
+  orientation(ctx,theme,153,19);
+  word(ctx,theme,'定向薄片',153,48,18);
   const items=Object.keys(facetLabels).filter(key=>sample.facets.includes(key));
   items.slice(0,2).forEach((key,i)=>{
-    line(ctx,153,93+19*i,162,93+19*i,theme.gold,2);
-    word(ctx,theme,facetLabels[key],168,97+19*i,13,theme.muted);
+    line(ctx,153,81+18*i,162,81+18*i,theme.gold,2);
+    word(ctx,theme,facetLabels[key],168,85+18*i,13,theme.muted);
   });
 }
 
@@ -137,11 +193,11 @@ function phosphorus(ctx, sample, theme, referenceScore) {
   const score = sample.score;
   const reference = Number.isFinite(referenceScore)&&referenceScore>0?referenceScore:0;
   const maximum = Math.max(100,Math.ceil(Math.max(score,reference)/25)*25);
-  word(ctx,theme,'磷相对指数',16,28,14);
-  word(ctx,theme,String(score),16,69,38,theme.gold);
+  word(ctx,theme,'磷相对指数',16,24,14);
+  word(ctx,theme,String(score),16,61,38,theme.gold);
   const labelX = 26 + ctx.measureText(String(score)).width;
-  word(ctx,theme,'无量纲',labelX,67,13,theme.muted);
-  const left=18,right=302,trackY=95;
+  word(ctx,theme,'无量纲',labelX,59,13,theme.muted);
+  const left=18,right=302,trackY=85;
   ctx.fillStyle=theme.line;ctx.fillRect(left,trackY,right-left,5);
   const px=left+(right-left)*score/maximum;
   ctx.fillStyle=theme.gold;ctx.fillRect(left,trackY,px-left,5);
@@ -182,9 +238,9 @@ export function sampleView(container, world, sample, referenceScore = 0) {
   canvas.width=width*scale;canvas.height=height*scale;
   const cap=document.createElement('figcaption');
   const texts={
-    section:'定向取样 · 结构示意',
-    phosphorus:'相对磷指数 · 同一层位最多 3 格 · 无量纲',
-    profile:'剖面放大 · 金框为 7 × 3 格观察窗口'
+    section:'偏光定向薄片 · 微结构示意',
+    phosphorus:'相对磷指数 · 同高度至多 3 格 · 无量纲',
+    profile:'剖面放大 · 金框为 7×3 格观察窗'
   };
   cap.textContent=texts[sample.tool]||texts.profile;
   canvas.setAttribute('role','img');

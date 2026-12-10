@@ -46,7 +46,8 @@ body[data-phase="build"] #scene.has-tip { cursor: none }
   font-size: 0; pointer-events: none;
 }
 #comparison-marker {
-  width: 8px; height: 8px; border: 0; background: var(--gold);
+  width: 10px; height: 10px; border: 2px solid #f5dfa8;
+  background: transparent; box-shadow: 0 0 0 1px #241d12e6;
 }
 .site-name, .utilities { position: absolute; z-index: 3 }
 .site-name {
@@ -127,21 +128,24 @@ button[data-icon="pause"]::before {
 
 #readout {
   position: absolute; z-index: 2; inset-inline-end: var(--edge-right); top: calc(var(--edge-top) + 52px);
-  display: flex; flex-direction: column; width: min(342px, 30vw); min-height: 0;
+  display: flex; flex-direction: column; width: min(312px, 27vw); min-height: 0;
   max-height: calc(100% - var(--edge-top) - var(--edge-bottom) - 118px); overflow: hidden;
   font-size: 13px;
 }
 .readout-header {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
-  padding: 7px 10px; border-bottom: 1px solid var(--line);
+  padding: 6px 10px; border-bottom: 1px solid var(--line);
 }
 .readout-header h2, #film-title { font: 600 19px/1.3 var(--serif) }
+.readout-header h2 { margin-inline-end: auto }
 #reference-hint { color: var(--muted); font-size: 11px }
 #clear-reference { padding: 4px 8px; border-radius: 5px; font-size: 11px }
+#dock-readout { padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--gold); font-size: 11px; white-space: nowrap }
+#dock-readout:hover { background: var(--wash) }
 .readout-scroll, .film-copy {
   min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 }
-.readout-scroll { flex: 1; padding: 9px 10px 10px }
+.readout-scroll { flex: 1; padding: 7px 10px 8px }
 .readout-scroll:focus-visible, .film-copy:focus-visible { outline-offset: -2px }
 #sample-content { display: grid; gap: 5px }
 .sample-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px }
@@ -152,7 +156,7 @@ button[data-icon="pause"]::before {
 .sample-detail strong { display: block; color: var(--gold); font-size: 11px; font-weight: 650; margin-bottom: 2px }
 .sample-figure { width: 100%; margin-block: 4px }
 .sample-figure canvas {
-  display: block; width: 100%; height: auto; aspect-ratio: 320 / 148;
+  display: block; width: 100%; height: auto; aspect-ratio: 320 / 132;
   outline: 1px solid var(--line); outline-offset: -1px; border-radius: 6px; background: var(--sample-ground);
 }
 .sample-figure figcaption { margin-top: 4px; color: var(--muted); font-size: 11px }
@@ -161,7 +165,7 @@ button[data-icon="pause"]::before {
   padding: 1px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--wash);
   color: var(--text); font-size: 11px; line-height: 1.45; white-space: nowrap;
 }
-#sample-comparison { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+#sample-comparison { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line) }
 .compare-rows { display: grid; gap: 5px }
 .compare-row { display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: start; gap: 6px }
 .compare-point {
@@ -181,8 +185,14 @@ button[data-icon="pause"]::before {
 }
 #film-count { flex-shrink: 0; color: var(--gold); font-variant-numeric: tabular-nums }
 .film-copy { max-height: 28dvh }
+.film-copy:has(#film-conclusion:not([hidden])) { max-height: min(54dvh, 260px) }
 #film-description { margin-top: 4px; font-size: 13px }
-#film-conclusion { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--gold); font-size: 12px }
+#film-conclusion {
+  display: grid; gap: 3px; margin: 7px 0 0; padding: 7px 0 0;
+  border-top: 1px solid var(--line); list-style: none; font-size: 12px; line-height: 1.45;
+}
+#film-conclusion li { display: grid; grid-template-columns: 2em minmax(0, 1fr); gap: 8px }
+#film-conclusion strong { color: var(--gold) }
 
 dialog { width: min(340px, calc(100vw - 32px)); padding: 0 }
 dialog::backdrop { background: #191e18aa }
@@ -192,7 +202,14 @@ dialog h2 { font: 650 19px/1.3 var(--serif) }
 #modal-body { padding: 12px 13px }
 .dialog-btn { margin: 9px 6px 0 0 }
 
+@media (width > 740px) {
+  #readout[data-dock="left"] {
+    inset-inline-start: var(--edge-left); inset-inline-end: auto; top: calc(var(--edge-top) + 92px);
+    max-height: calc(100% - var(--edge-top) - var(--edge-bottom) - 158px);
+  }
+}
 @media (max-width: 740px) {
+  #dock-readout { display: none }
   body[data-phase="survey"] #game { display: grid; grid-template-rows: minmax(0, 1fr) auto auto }
   body[data-phase="survey"] #stage { position: relative; grid-row: 1; min-height: 0 }
   body[data-phase="survey"] #controls {

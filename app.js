@@ -129,7 +129,7 @@ function sync(){
  id('tools').hidden=replay;
  id('readout').hidden=phase!=='survey';
  id('theme-guide').hidden=phase!=='build'||!showGuide||!!actions.length;
- id('instruction').textContent=phase==='build'&&tool==='shovel'?shovelHint:phase==='build'?'在坑中安放':'';
+ id('instruction').textContent=phase==='build'&&tool==='shovel'?shovelHint:phase==='build'?'点击坑底安放木棺':'';
  const belt=id('tools');belt.replaceChildren();
  if(!replay){
   for(const [key,label] of catalog()){
@@ -155,8 +155,8 @@ id('advance').onclick=()=>{
 };
 function replayConclusion(){
  const activity=new Set(result.frames.filter(f=>f.type!=='rain'||f.transfers?.length).map(f=>processNames[f.type]).filter(Boolean));
- const dug=actions.some(a=>a.tool==='shovel');
- let cut='本局未开挖。若坑壁截断原生层界，切口这个负向界面晚于被切地层。';
+ const dug=actions.some(a=>a.tool==='shovel'||a.tool==='trowel');
+ let cut='本局未开挖，原生水平层界保持连续。';
  if(dug){
   const initial=createWorld(seed,world.siteId);
   const crosses=initial.cells.some((cell,i)=>{
@@ -164,18 +164,17 @@ function replayConclusion(){
    return cell&&above&&cell.material!==above.material&&
     (world.cells[i]?.origin!==i||world.cells[i-W]?.origin!==i-W);
   });
-  cut=crosses?'本局开挖截断原生层界，坑壁这个负向界面晚于被切地层。':
-   '本局开挖留下负向界面。坑壁与原生层界的交接可用来判断它们的先后。';
+  cut=crosses?'开挖截断原生层界，坑壁界面晚于被切地层。':'开挖留下负向界面，可借层界交接判断先后。';
  }
  const processes=[...activity].join('、');
- const fabric=processes?'本局经历'+processes+'。搬运回填和根系、洞道或流水会改变土团与孔隙。':
-  '土团、孔隙和层理能反映回填与后期扰动的差异。';
+ const fabric=processes?'经'+processes+'，土团、孔隙与薄层记录了搬运与扰动。':'土团与孔隙的差异可区分回填与原位土。';
  const burial=result.frames.some(f=>f.phosphorus?.released>.2);
  const dung=result.final.phosphorus.dungInput>0;
- const inputs=[burial?'埋藏有机物分解后释放的磷随水迁移并局部固定':'',dung?'地表有机输入也可留下局部高值':''].filter(Boolean);
- const chemistry=(inputs.length?inputs.join('，')+'。':'分解、矿物固定和地表输入都能改变相对磷读数。')+
-  '相对磷读数需对照附近同材质、相近层位的背景土。';
- return cut+fabric+chemistry+'把界面、薄片和化学证据合起来，才能重建人类活动与自然改造的先后。';
+ const inputs=[burial?'埋藏分解与矿物固定':'',dung?'地表放牧输入':''].filter(Boolean);
+ const chemistry=(inputs.join('、')||'分解、矿物固定与地表输入')+'改变磷分布，须对照同层背景。';
+ return [['打破',cut],['组构',fabric],['磷迹',chemistry],['互证','合看界面、薄片与化学梯度，方能重建埋藏与改造史。']].map(([label,text])=>{
+  const row=make('li');row.append(make('strong',label),make('span',text));return row;
+ });
 }
 function showFrame(){
  const frames=result.frames,f=frames[frame],last=frame===frames.length-1;
@@ -187,7 +186,7 @@ function showFrame(){
  id('film-description').textContent=f.description;
  const conclusion=id('film-conclusion');
  conclusion.hidden=f.type!=='survey';
- conclusion.textContent=f.type==='survey'?replayConclusion():'';
+ conclusion.replaceChildren(...(f.type==='survey'?replayConclusion():[]));
  const indicator=id('film-progress');
  indicator.max=frames.length;indicator.value=frame+1;
  id('prev-frame').disabled=frame===0;
@@ -317,10 +316,10 @@ function renderComparison(){
   const text=Number.isFinite(delta)?'ΔP（B − A） '+(delta>0?'+':'')+delta:'ΔP（B − A） 暂无可比土样';
   box.append(make('p',text,'compare-summary compare-delta'));
   if(Number.isFinite(delta)&&other.material!==reference.material)
-   box.append(make('p','两点基质有别。再取一处同材质、相近层位的土样作对照。','compare-summary'));
+   box.append(make('p','两点土质不同，建议与同层自然土对照。','compare-summary'));
  }else if(reference.valid&&other.valid){
   const shared=reference.facets.every(key=>other.facets.includes(key))&&other.facets.every(key=>reference.facets.includes(key));
-  const summary=shared?(reference.value===other.value?'两点所列特征相同。':'样本类别有别，所列特征相同。'):'两行标签分别列出该点独有的特征。';
+  const summary=shared?(reference.value===other.value?'两处特征一致。':'土类不同，特征一致。'):'仅列各自独有特征。';
   box.append(make('p',summary,'compare-summary'));
  }
 }
@@ -364,6 +363,12 @@ function lockSample(p){
 id('clear-reference').onclick=()=>{
  reference=null;sample=null;sampleLocked=false;
  positionMarkers();renderSurvey();dirty=true;
+};
+id('dock-readout').onclick=()=>{
+ const readout=id('readout'),button=id('dock-readout'),left=readout.dataset.dock!=='left';
+ readout.dataset.dock=left?'left':'right';
+ button.textContent=left?'移右':'移左';
+ button.setAttribute('aria-label',left?'移至右侧':'移至左侧');
 };
 canvas.onpointerdown=e=>{
  if(livePointer!=null||e.button!==0||phase==='replay')return;

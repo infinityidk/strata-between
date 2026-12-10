@@ -23,17 +23,17 @@
 </header>
 <nav class="utilities field-panel" aria-label="现场操作"><button id="undo" hidden>撤销</button><button id="reset" data-icon="restart" title="重开" aria-label="重开"></button></nav>
 <section id="readout" class="field-panel" aria-labelledby="readout-title" hidden>
-  <header class="readout-header"><h2 id="readout-title">土样分析</h2><span id="reference-hint">点击剖面锁定 A</span><button id="clear-reference" type="button" hidden>清除参照</button></header>
+  <header class="readout-header"><h2 id="readout-title">土样分析</h2><button id="dock-readout" type="button" title="切换面板左右位置" aria-label="移至左侧">移左</button><span id="reference-hint">点击剖面锁定 A</span><button id="clear-reference" type="button" hidden>清除参照</button></header>
   <div class="readout-scroll" tabindex="0" aria-label="观察与对照">
     <div id="sample-comparison" hidden></div>
     <div id="sample-content"></div>
   </div>
 </section>
 <div id="controls">
-  <div class="build-notes"><p id="theme-guide" class="field-panel" hidden>可挖坑、置棺和回填。演化后，用考古工具比较墓葬填土与周围自然土。</p><p id="instruction"></p></div>
+  <div class="build-notes"><p id="theme-guide" class="field-panel" hidden>挖坑、置棺、回填；演化后，用考古工具对照填土与自然土。</p><p id="instruction"></p></div>
   <section id="film-caption" class="field-panel" aria-labelledby="film-title" hidden>
     <div class="film-meta"><span id="film-period"></span><span id="film-count"></span></div>
-    <div class="film-copy" aria-live="polite"><h2 id="film-title"></h2><p id="film-description"></p><p id="film-conclusion" hidden></p></div>
+    <div class="film-copy" aria-live="polite"><h2 id="film-title"></h2><p id="film-description"></p><ul id="film-conclusion" hidden></ul></div>
   </section>
   <div id="bench" class="field-panel">
     <div id="tools" aria-label="工具栏" role="group"></div>

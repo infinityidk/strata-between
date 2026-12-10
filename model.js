@@ -1646,11 +1646,11 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
     const outside=under&&openAir(world)[index(x,y)];
     return {valid:false,title:under?'棺底外侧空隙':'取样点为空隙',value:'无土样',facets:[],
       text:under?(outside?'空隙与剖面外露的开口相连。':'剖面内看不到与地表连通的开口。'):'此处没有可提取的土体。',
-      detail:'可检查空隙边缘的土体与木板接触情况。'};
+      detail:'可观察空隙边缘的土体与木板接触面。'};
   }
   if (c.material === 4) return {
     valid: tool !== 'phosphorus', title: '木质材料', value: tool === 'phosphorus' ? '无土样' : '木质结构', facets: ['wood'],
-    text: c.fragment ? '木质板片已变形或断开，与邻近残片的夹角或高程发生变化。' : c.weathered ? '局部保留木质，板面可见风化纹理。可沿剖面比较被覆盖和暴露部分。' : '局部保留长条状木质材料，可沿剖面追踪它的形状。', detail: '土样测试需取木材旁边的沉积物。木质材料的用途需结合结构和空间关系。'
+    text: c.fragment ? '木质板片已变形或断开，与邻近残片的夹角或高程发生变化。' : c.weathered ? '局部保留木质，板面可见风化纹理。可沿剖面比较被覆盖和暴露部分。' : '局部保留长条状木质材料，可沿剖面追踪它的形状。', detail: '请取木板邻近土样，结合空间关系判读。'
   };
   if (tool === 'phosphorus') {
     // A thin horizontal sampling window reduces mixing across layer contacts.
@@ -1661,9 +1661,8 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
     return {
       valid: true, title: '土样磷指标', value: String(score), score, material: c.material,
       facets: ['phosphorus'],
-      text: residue ? '样区可见有机残留。' : '读数来自取样点所在的一窄带土样。',
-      detail: residue ? '比对相近层位的背景土样。异常若贴着旧地表，可把放牧等外来有机输入纳入解释。' :
-        '先与坑外同材质、相近层位的土样比较，再沿接触面上下取样，查验局部升高或向下递减的范围。'
+      text: residue ? '含暗色有机残留（横向 3 格均值）。' : '横向 3 格窄带均值。',
+      detail: residue ? '表层有机残留可致局部高磷，须与背景对照。' : '对照坑外同层背景，并沿棺底上下追踪梯度。'
     };
   }
   const micro = tool === 'section';
@@ -1691,7 +1690,6 @@ export function inspect(world, rawX, rawY, tool = 'profile') {
   if (!evidence.length) evidence.push(micro ? '样块内基质较均一，未见明显通道或异色碎团。' : '观察窗口内色泽较均一，暂未见清楚的层界。');
   return {
     valid: true, title: micro ? '定向薄片观察' : '剖面观察', value: name, facets,
-    text: evidence.join(''), detail: micro ? '保持样块的上下方向，和邻近土样比较孔隙、碎团及界面。薄片图像为结构示意。' :
-      '沿水平方向追踪界面，再比较坑内与坑外同层。土色相同的材料也可能分别进入坑中。'
+    text: evidence.join(''), detail: micro ? '保持上下定向，比对孔隙、土团与微层（示意）。' : '沿水平追踪层界，对照坑内外同层土体。'
   };
 }
