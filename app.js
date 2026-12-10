@@ -170,7 +170,8 @@ function replayConclusion(){
  const fabric=processes?'经'+processes+'，土团、孔隙与薄层记录了搬运与扰动。':'土团与孔隙的差异可区分回填与原位土。';
  const burial=result.frames.some(f=>f.phosphorus?.released>.2);
  const dung=result.final.phosphorus.dungInput>0;
- const inputs=[burial?'埋藏分解与矿物固定':'',dung?'地表放牧输入':''].filter(Boolean);
+ const sediment=result.final.phosphorus.sedimentInput>0;
+ const inputs=[burial?'埋藏分解与矿物固定':'',dung?'地表放牧输入':'',sediment?'漫滩沉积携入的外源磷':''].filter(Boolean);
  const chemistry=inputs.length?inputs.join('、')+'改变磷分布，须对照同层背景。':'本局无新增外源或埋藏磷输入，磷差异主要反映原生本底与土体搬运。';
  return [['打破',cut],['组构',fabric],['磷迹',chemistry],['互证','合看界面、薄片与化学梯度，方能重建埋藏与改造史。']].map(([label,text])=>{
   const row=make('li');row.append(make('strong',label),make('span',text));return row;
