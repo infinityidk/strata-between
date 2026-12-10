@@ -129,7 +129,7 @@ function sync(){
  id('tools').hidden=replay;
  id('readout').hidden=phase!=='survey';
  id('theme-guide').hidden=phase!=='build'||!showGuide||!!actions.length;
- id('instruction').textContent=phase==='build'&&tool==='shovel'?shovelHint:phase==='build'?'点击坑底安放木棺':'';
+ id('instruction').textContent=phase==='build'?(tool==='shovel'?shovelHint:'点击坑底安放木棺'):phase==='survey'?'对照填土与自然土界线，用两种以上工具互证':'';
  const belt=id('tools');belt.replaceChildren();
  if(!replay){
   for(const [key,label] of catalog()){
@@ -156,7 +156,7 @@ id('advance').onclick=()=>{
 function replayConclusion(){
  const activity=new Set(result.frames.filter(f=>f.type!=='rain'||f.transfers?.length).map(f=>processNames[f.type]).filter(Boolean));
  const dug=actions.some(a=>a.tool==='shovel'||a.tool==='trowel');
- let cut=activity.size>0?'未发生人为开挖，但自然营力已局部改造原生层界。':'未发生人为开挖，原生水平层界基本保持连续。';
+ let cut=activity.size>0?'未发生人为开挖，但自然营力可能局部改造原生层界。':'未发生人为开挖，原生水平层界基本保持连续。';
  if(dug){
   const initial=createWorld(seed,world.siteId);
   const crosses=initial.cells.some((cell,i)=>{
@@ -171,7 +171,7 @@ function replayConclusion(){
  const burial=result.frames.some(f=>f.phosphorus?.released>.2);
  const dung=result.final.phosphorus.dungInput>0;
  const inputs=[burial?'埋藏分解与矿物固定':'',dung?'地表放牧输入':''].filter(Boolean);
- const chemistry=(inputs.join('、')||'分解、矿物固定与地表输入')+'改变磷分布，须对照同层背景。';
+ const chemistry=inputs.length?inputs.join('、')+'改变磷分布，须对照同层背景。':'本局无新增外源或埋藏磷输入，磷差异主要反映原生本底与土体搬运。';
  return [['打破',cut],['组构',fabric],['磷迹',chemistry],['互证','合看界面、薄片与化学梯度，方能重建埋藏与改造史。']].map(([label,text])=>{
   const row=make('li');row.append(make('strong',label),make('span',text));return row;
  });
